@@ -24,6 +24,11 @@ const GOOGLE_CLIENT_ID =
   import.meta.env.VITE_GOOGLE_CLIENT_ID ||
   '538155157164-bofftolvqvp2fga8ig3n6mhh4qfvsr2m.apps.googleusercontent.com';
 
+const IS_GOOGLE_OAUTH_ENABLED =
+  import.meta.env.VITE_ENABLE_GOOGLE_OAUTH === 'true' ||
+  (typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'));
+
 const Register = () => {
   const location = useLocation();
   const prefill = location.state?.prefillGoogle;
@@ -149,8 +154,9 @@ const Register = () => {
     }
   };
 
-  // Mount Official Google Identity Services SDK
+  // Mount Official Google Identity Services SDK (only when enabled for this origin)
   useEffect(() => {
+    if (!IS_GOOGLE_OAUTH_ENABLED) return;
     const initGoogle = () => {
       if (window.google?.accounts?.id) {
         try {
@@ -285,35 +291,39 @@ const Register = () => {
           </div>
         )}
 
-        {/* 1. Official Google Identity Button */}
-        <div className="mb-4">
-          <div className="flex justify-center min-h-[44px]">
-            <div id="googleRegisterBtnWrapper" className="w-full flex justify-center"></div>
-          </div>
+        {/* 1. Official Google Identity Button (shown when origin is enabled) */}
+        {IS_GOOGLE_OAUTH_ENABLED && (
+          <>
+            <div className="mb-4">
+              <div className="flex justify-center min-h-[44px]">
+                <div id="googleRegisterBtnWrapper" className="w-full flex justify-center"></div>
+              </div>
 
-          {googleLoading && (
-            <div className="mt-2 flex items-center justify-center space-x-2 text-xs text-sky-500">
-              <Loader2 className="w-4 h-4 animate-spin" />
-              <span>Registering account with Google...</span>
+              {googleLoading && (
+                <div className="mt-2 flex items-center justify-center space-x-2 text-xs text-sky-500">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Registering account with Google...</span>
+                </div>
+              )}
             </div>
-          )}
-        </div>
 
-        {/* Divider */}
-        <div className="relative my-5">
-          <div className="absolute inset-0 flex items-center">
-            <div className={`w-full border-t ${isDark ? 'border-slate-800' : 'border-slate-200'}`}></div>
-          </div>
-          <div className="relative flex justify-center text-xs uppercase">
-            <span
-              className={`px-3 font-mono text-[10px] tracking-wider ${
-                isDark ? 'bg-slate-900 text-slate-500' : 'bg-white text-slate-400'
-              }`}
-            >
-              Or create with email & password
-            </span>
-          </div>
-        </div>
+            {/* Divider */}
+            <div className="relative my-5">
+              <div className="absolute inset-0 flex items-center">
+                <div className={`w-full border-t ${isDark ? 'border-slate-800' : 'border-slate-200'}`}></div>
+              </div>
+              <div className="relative flex justify-center text-xs uppercase">
+                <span
+                  className={`px-3 font-mono text-[10px] tracking-wider ${
+                    isDark ? 'bg-slate-900 text-slate-500' : 'bg-white text-slate-400'
+                  }`}
+                >
+                  Or create with email & password
+                </span>
+              </div>
+            </div>
+          </>
+        )}
 
         {/* Status Alerts */}
         {error && (
