@@ -99,6 +99,8 @@ class PeerSnapshot(BaseModel):
     net_margin: float | None = None
     debt_to_equity: float | None = None
     revenue_growth: float | None = None
+    market_cap: float | None = None  # in the company's quote currency (the peer bubble chart sizes bubbles by it)
+    currency: str | None = None
 
 
 class PeerMetricComparison(BaseModel):
@@ -352,6 +354,8 @@ def peer_snapshot(metrics: FundamentalMetrics) -> PeerSnapshot:
         net_margin=latest.net_margin if latest else None,
         debt_to_equity=latest.debt_to_equity if latest else None,
         revenue_growth=latest.revenue_growth if latest else None,
+        market_cap=metrics.valuation.market_cap,
+        currency=metrics.valuation.price_currency,
     )
 
 

@@ -108,6 +108,8 @@ class ResearchTask(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     started_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    # Measured while the task ran: {external_requests, cache_hits, by_kind, provider} (Module 10 evaluation)
+    resource_usage: Mapped[dict[str, Any] | None] = mapped_column(JSON, default=None)
 
     user: Mapped[User] = relationship(back_populates="research_tasks")
     agent_results: Mapped[list["AgentResult"]] = relationship(
@@ -248,3 +250,19 @@ class ComparisonHistory(Base):
     view_count: Mapped[int] = mapped_column(default=1)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     last_viewed_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
+
+
+class LinkCheck(Base):
+    """Cached result of the optional live link check (Module 10). One row per URL, reused for 24 hours.
+    Holds only public source URLs and what the site answered, no user data."""
+
+    __tablename__ = "link_checks"
+
+    link_check_id: Mapped[int] = mapped_column(primary_key=True)
+    url: Mapped[str] = mapped_column(String(2048), unique=True)
+    outcome: Mapped[str] = mapped_column(String(16))  # reachable | redirected | broken | skipped
+    status_code: Mapped[int | None] = mapped_column(default=None)
+    final_url: Mapped[str | None] = mapped_column(String(2048), default=None)
+    detail: Mapped[str | None] = mapped_column(String(255), default=None)
+    method: Mapped[str | None] = mapped_column(String(8), default=None)  # HEAD, or GET when HEAD was refused
+    checked_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)

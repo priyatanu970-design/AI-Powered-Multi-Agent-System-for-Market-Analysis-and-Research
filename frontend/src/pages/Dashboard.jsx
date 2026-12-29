@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Activity, ArrowRight, BarChart3, CheckCircle2, FileText, Gauge, Grid3x3, LineChart, ListChecks, ShieldAlert, Star } from 'lucide-react'
-import { Market, Research } from '../api'
+import { Market, Research, Watchlist } from '../api'
+import { useExperience } from '../components/Experience'
+import { SectorHeatmap } from '../components/charts/MoreCharts'
 import { useAuth } from '../auth'
 import { RiskBadge, RouteChip, SentimentDot } from '../components/Badges'
 import { RecentComparisons } from '../components/History'
@@ -114,7 +116,7 @@ function AgentActivity({ recent }) {
 
 function ResearchCard({ t }) {
   return (
-    <Link to={`/research/${t.task_id}`} className="panel group flex min-h-[148px] flex-col justify-between p-4">
+    <Link to={`/research/${t.task_id}`} className="panel group flex min-h-[148px] min-w-0 flex-col justify-between p-4">
       <div>
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
@@ -141,9 +143,16 @@ export default function Dashboard() {
   const [stats, setStats] = useState(null)
   const [statsError, setStatsError] = useState('')
 
+  const { detailed } = useExperience()
+  const [sectors, setSectors] = useState(null) // sector + day change of each saved stock (GET /api/watchlist/sectors)
+  const watchCount = watchlist?.length
   useEffect(() => {
     Research.stats(6).then(setStats).catch((e) => setStatsError(e.message))
   }, [])
+  useEffect(() => {
+    if (watchCount == null) return
+    Watchlist.sectors().then(setSectors).catch((e) => setSectors({ error: e.message }))
+  }, [watchCount])
 
   const shown = watchlist?.slice(0, 8) || []
   // Average risk of the watchlist rows whose risk has loaded (Low=1 … High=4)
@@ -172,9 +181,9 @@ export default function Dashboard() {
       <MarketStrip />
       <Alert>{error || statsError}</Alert>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiTile to="/research#history" icon={FileText} label="Research tasks run" value={stats?.tasks_run} loading={!stats && !statsError} hint="All your research requests" />
-        <KpiTile to="/watchlist" icon={Star} label="Watchlist size" value={watchlist?.length} loading={watchlist === null} hint="Saved stocks" />
+      <div className={`grid gap-3 ${detailed ? 'grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'}`} data-kpis={detailed ? 'detailed' : 'simple'}>
+        <KpiTile to="/research#history" icon={FileText} label="Research tasks run" value={stats?.tasks_run} loading={!stats && !statsError} hint={detailed ? 'All your research requests' : 'What this means: how many research reports the agents have written for you.'} />
+        <KpiTile to="/watchlist" icon={Star} label="Watchlist size" value={watchlist?.length} loading={watchlist === null} hint={detailed ? 'Saved stocks' : 'What this means: the stocks you follow; their prices and risk are below.'} />
         <KpiTile
           to="/watchlist"
           icon={ShieldAlert}
@@ -182,9 +191,9 @@ export default function Dashboard() {
           text={risk ? risk.name : watchlist?.length === 0 ? '—' : null}
           loading={watchlist === null || (watchlist.length > 0 && !risk)}
           tone={risk ? { Low: 'text-emerald-300', Moderate: 'text-amber-200', Elevated: 'text-amber-200', High: 'text-rose-300' }[risk.name] : undefined}
-          hint={risk ? `Mean of ${risk.n} risk level${risk.n === 1 ? '' : 's'} (score ${risk.avg.toFixed(1)} of 4)` : watchlist?.length === 0 ? 'Add stocks to see this' : 'Loading risk per stock…'}
+          hint={risk ? (detailed ? `Mean of ${risk.n} risk level${risk.n === 1 ? '' : 's'} (score ${risk.avg.toFixed(1)} of 4)` : `What this means: on average your saved stocks carry ${risk.name.toLowerCase()} risk (swings, falls, debt flags).`) : watchlist?.length === 0 ? 'Add stocks to see this' : 'Loading risk per stock…'}
         />
-        <KpiTile
+        {detailed && <KpiTile
           to="/research#history"
           icon={CheckCircle2}
           label="Agent success rate"
@@ -193,7 +202,7 @@ export default function Dashboard() {
           format={(v) => `${v.toFixed(0)}%`}
           loading={!stats && !statsError}
           hint={stats ? (stats.steps_ran ? `${stats.steps_succeeded} of ${stats.steps_ran} agent steps finished` : 'No agent steps yet') : ''}
-        />
+        />}
       </div>
 
       <div className="grid gap-6 xl:grid-cols-3">
@@ -213,21 +222,20 @@ export default function Dashboard() {
             <WatchlistTable items={shown} rows={rows} onResearch={research} compact />
           )}
         </Card>
-        <Card title="Heatmap · day move" icon={Grid3x3}>
-          {watchlist === null ? <SkeletonRows rows={3} className="h-[72px]" /> : watchlist.length === 0 ? (
-            <p className="py-8 text-center text-xs text-beige-500">Your watchlist's daily moves will appear here as coloured tiles.</p>
-          ) : (
-            <>
+        <Card title="Sectors · day move" icon={Grid3x3}>
+          {sectors === null ? <SkeletonRows rows={3} className="h-[72px]" /> : sectors.error ? <Alert kind="warning">Sector heatmap unavailable: {sectors.error}</Alert> : <SectorHeatmap stocks={sectors.stocks} />}
+          {detailed && watchlist?.length > 0 && (
+            <div className="mt-5 border-t border-white/[0.06] pt-4">
               <WatchlistHeatmap items={shown} rows={rows} />
-              <p className="mt-3 text-[11px] text-beige-500">Green up, red down; full colour at ±3%.</p>
-            </>
+              <p className="mt-3 text-[11px] text-beige-500">Tiles: green up, red down; full colour at ±3%.</p>
+            </div>
           )}
         </Card>
       </div>
 
       <div className="grid gap-6 xl:grid-cols-3">
-        <section className="xl:col-span-2">
-          <div className="mb-3 flex items-center justify-between">
+        <section className="min-w-0 xl:col-span-2">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-beige-300"><BarChart3 size={14} className="text-orange-400" />Recent research</h2>
             <Link to="/research" className="text-xs font-medium text-orange-400 hover:underline">All research →</Link>
           </div>
@@ -243,13 +251,13 @@ export default function Dashboard() {
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{stats.recent.map((t) => <ResearchCard key={t.task_id} t={t} />)}</div>
           )}
         </section>
-        <Card title="Agent activity" icon={Activity}>
+        {detailed && <Card title="Agent activity" icon={Activity}>
           {!stats ? <SkeletonRows rows={5} className="h-8" /> : stats.recent.length === 0 ? (
             <p className="py-6 text-center text-xs text-beige-500">Each research run will show which agents finished, had gaps or were not needed.</p>
           ) : (
             <AgentActivity recent={stats.recent.slice(0, 5)} />
           )}
-        </Card>
+        </Card>}
       </div>
 
       <RecentComparisons limit={6} title="Recent comparisons" emptyText="Compare stocks to see them here, then reopen any comparison with one click." />

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { C, axis, baseLayout, loadPlotly, purgeChart } from './plotly'
+import { chartConfig } from './chartTheme'
 
 // Candlestick + volume chart from validated OHLCV bars.
 export default function PriceChart({ bars, currency, height = 420 }) {
@@ -33,7 +34,7 @@ export default function PriceChart({ bars, currency, height = 420 }) {
     })
     loadPlotly().then((Plotly) => {
       if (cancelled || !el.current) return
-      Plotly.react(el.current, data, layout, { responsive: true, displaylogo: false })
+      Plotly.react(el.current, data, layout, chartConfig(Plotly, 'stockit_chart'))
       setLoading(false)
     })
     return () => {

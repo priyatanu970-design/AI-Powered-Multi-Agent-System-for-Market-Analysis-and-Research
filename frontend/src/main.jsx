@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import './index.css'
 import { AuthProvider, ProtectedRoute, useAuth } from './auth'
+import { ExperienceProvider } from './components/Experience'
 import Layout from './components/Layout'
 import { Spinner } from './components/ui'
 import { Login, Register } from './pages/AuthPages'
@@ -11,6 +12,8 @@ import PreferencesPage from './pages/PreferencesPage'
 import ResearchListPage from './pages/ResearchListPage'
 import WatchlistPage from './pages/WatchlistPage'
 import SourcesPage from './pages/SourcesPage'
+import EvaluationPage from './pages/EvaluationPage'
+import AgentsPage from './pages/AgentsPage'
 import Dashboard from './pages/Dashboard'
 import Landing from './pages/Landing'
 import LatestResearch from './pages/LatestResearch'
@@ -34,6 +37,7 @@ createRoot(document.getElementById('root')).render(
   <StrictMode>
     <BrowserRouter>
       <AuthProvider>
+        <ExperienceProvider>
         <Routes>
           <Route index element={<Home />} />
           <Route path="/login" element={<Login />} />
@@ -54,9 +58,12 @@ createRoot(document.getElementById('root')).render(
             <Route path="/preferences" element={<PreferencesPage />} />
             <Route path="/compare" element={<ComparePage />} />
             <Route path="/sources" element={<SourcesPage />} />
+            <Route path="/evaluation" element={<EvaluationPage />} />
+            <Route path="/agents" element={<AgentsPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </ExperienceProvider>
       </AuthProvider>
     </BrowserRouter>
   </StrictMode>,

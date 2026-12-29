@@ -1,5 +1,7 @@
 """Research tasks and user-specific research history."""
 
+from typing import Literal
+
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
 from fastapi.responses import PlainTextResponse
 from sqlalchemy import func, select
@@ -17,7 +19,7 @@ from app.supervisor import store
 from app.supervisor.planner import build_plan
 from app.supervisor.request_parser import ProviderSearchError, from_structured, parse_request
 from app.supervisor.types import ParsedRequest
-from app.workflow.pdf_report import build_pdf
+from app.workflow.pdf_export import full_pdf, simple_pdf
 from app.workflow.xlsx_report import build_xlsx
 from app.supervisor.registry import AGENTS, SIMULATE_MODES, SIMULATE_STEPS
 from app.workflow.research_runner import rerun_research_step, run_research_task
@@ -329,13 +331,20 @@ def download_report(task_id: int, user: User = Depends(get_current_user), db: Se
 
 
 @router.get("/{task_id}/report.pdf")
-def download_report_pdf(task_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    task = _get_owned_task(db, user, task_id)
+def download_report_pdf(task_id: int, variant: Literal["full", "simple"] = "full", user: User = Depends(get_current_user),
+                        db: Session = Depends(get_db)):
+    """The full detailed report (cover page, every section, charts), or variant=simple: summaries, key numbers, charts, sources."""
+    stmt = select(ResearchTask).where(ResearchTask.task_id == task_id, ResearchTask.user_id == user.user_id)
+    task = db.scalar(stmt.options(selectinload(ResearchTask.report), selectinload(ResearchTask.request), selectinload(ResearchTask.agent_results)))
+    if task is None:
+        raise HTTPException(status_code=404, detail="Research task not found")
     if task.report is None:
         raise HTTPException(status_code=404, detail="Report not ready")
     filename = report_filename(task, "pdf")
+    if variant == "simple":
+        filename = filename.replace("_report.pdf", "_simple_summary.pdf")
     return Response(
-        build_pdf(task.report.report_content, task.report.summary),
+        simple_pdf(task) if variant == "simple" else full_pdf(task),
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )

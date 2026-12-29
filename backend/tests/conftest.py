@@ -28,6 +28,9 @@ def client(tmp_path, monkeypatch, provider):
     from app.config import get_settings
 
     get_settings.cache_clear()
+    from app.evaluation import links
+
+    links.reset_rate_limits()  # user ids repeat across test databases
     app.dependency_overrides[get_provider] = lambda: provider
     with TestClient(app) as c:  # runs lifespan: init_engine + create_tables on the SQLite file
         yield c

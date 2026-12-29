@@ -2,14 +2,24 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Research, Watchlist } from '../api'
 import PriceChart from '../components/PriceChart'
-import TechnicalChart from '../components/TechnicalChart'
-import { ArrowLeft, BarChart3, BookmarkCheck, BookmarkPlus, ClipboardList, FileCode2, FileDown, FileText, ListOrdered, Network, Sheet, Trash2 } from 'lucide-react'
+import { ArrowLeft, BarChart3, BookmarkCheck, BookmarkPlus, ClipboardList, FileCode2, FileText, ListOrdered, Network, Sheet, Trash2 } from 'lucide-react'
 import AgentMap from '../components/AgentMap'
+import EvaluationChip from '../components/EvaluationChip'
 import ReportView, { ReportSummary, sectionAnchor } from '../components/ReportView'
 import useTaskSteps from '../hooks/useTaskSteps'
 import Tabs, { TabPanel } from '../components/Tabs'
 import { Badge, ReportBadge, RiskBadge, RouteChip, StabilityBadge, TrendBadge } from '../components/Badges'
-import { Glossary, ViewToggle, useDetailed } from '../components/Experience'
+import { Glossary, ModeHeight, ViewToggle, useDetailed } from '../components/Experience'
+import { CompareQuick, KeyTiles, SummaryCard } from '../components/SimpleView'
+import { comparisonSimple, fundamentalSimple, newsSimple, overviewSimple, riskSimple, technicalSimple } from '../simple'
+import { ReturnsHistogram, TechnicalFigure } from '../components/charts/TechnicalCharts'
+import { DuPontChart, PeerBubble, RatioTrends, RevenueIncomeChart } from '../components/charts/FundamentalCharts'
+import { EventTimeline, PublisherSentiment, SentimentTimeline } from '../components/charts/NewsCharts'
+import { CorrelationHeatmap, RiskRadar, ScenarioFanChart, VarHistogram } from '../components/charts/RiskCharts'
+import { DataQualityCard, RiskReturnScatter, SupervisorGantt, seriesWindow } from '../components/charts/MoreCharts'
+import CompareChart from '../components/CompareChart'
+import ChartBlock from '../components/ChartBlock'
+import PdfMenu from '../components/PdfMenu'
 import ComparisonPanel from '../components/ComparisonPanel'
 import NewsPanel from '../components/NewsPanel'
 import RiskPanel from '../components/RiskPanel'
@@ -164,15 +174,87 @@ function ResearchView({ id }) {
   const notRequested = comparing ? [] : ['technical', 'fundamental', 'news', 'risk'].filter((k) => roleOf[k] === 'not_needed')
   const title = comparing && plan?.companies?.length > 1 ? plan.companies.map((c) => c.ticker).join(' vs ') : task.ticker
 
+  const name = task.company_name || task.ticker
+  const peerTickers = (f?.peer_comparison?.peers || []).filter((p) => p.market === task.market).map((p) => p.ticker)
+  const technicalCharts = t ? (
+    <>
+      <TechnicalFigure series={t.analysis.series} conditions={t.analysis.conditions} currency={t.analysis.currency} ticker={task.ticker} />
+      {detailed && <ReturnsHistogram series={t.analysis.series} ticker={task.ticker} />}
+    </>
+  ) : null
+  const fundamentalCharts = f ? (
+    <>
+      <RevenueIncomeChart years={f.metrics.years} currency={f.metrics.currency} ticker={task.ticker} />
+      <PeerBubble metrics={f.metrics} peers={f.peer_comparison} ticker={task.ticker} />
+      {detailed && <RatioTrends years={f.metrics.years} ticker={task.ticker} />}
+      {detailed && <DuPontChart years={f.metrics.years} ticker={task.ticker} />}
+    </>
+  ) : null
+  const newsCharts = news ? (
+    <>
+      <SentimentTimeline items={news.items} bars={marketData?.bars} currency={marketData?.currency} ticker={task.ticker} />
+      {detailed && <EventTimeline news={news} ticker={task.ticker} />}
+      {detailed && <PublisherSentiment items={news.items} ticker={task.ticker} />}
+    </>
+  ) : null
+  const riskCharts = risk ? (
+    <>
+      <RiskRadar risk={risk} ticker={task.ticker} />
+      <ScenarioFanChart scenarios={risk.scenarios} series={marketData?.bars} ticker={task.ticker} />
+      {detailed && <VarHistogram vol={risk.volatility} currency={risk.currency} ticker={task.ticker} />}
+      {detailed && <CorrelationHeatmap tickers={[task.ticker, ...peerTickers]} market={task.market} />}
+    </>
+  ) : null
+  const cmpTickers = cmp ? cmp.companies.map((c) => c.ticker) : []
+  // The charts use each company's price-analysis window; the table's "Price change" uses the market-data window, which can start a
+  // trading day earlier. Say so whenever the two numbers differ, instead of showing two returns without explanation.
+  const cmpWin = seriesWindow(cmp?.stocks)
+  const tableReturn = cmp?.rows?.find((r) => r.key === 'period_return')?.values || {}
+  const windowDiffers = (cmp?.stocks || []).some((x) => x.period_return != null && tableReturn[x.ticker] != null && Math.abs(x.period_return - tableReturn[x.ticker]) > 0.0005)
+  const windowNote = windowDiffers ? `The table's "Price change" uses the market-data window, which starts a trading day earlier, so it differs slightly (${(cmp.stocks || []).filter((x) => tableReturn[x.ticker] != null).map((x) => `${x.ticker} ${(tableReturn[x.ticker] * 100).toFixed(1)}%`).join(', ')}).` : ''
+  const chartedStocks = (cmp?.stocks || []).filter((x) => x.series?.length)
+  const comparisonCharts = cmp ? (
+    <>
+      <ChartBlock title="Performance rebased to 100" label="calculated"
+        means={cmpWin ? `From ${cmpWin.first} to ${cmpWin.last}: ${chartedStocks.map((x) => `${x.ticker} ended at ${x.series.at(-1).rebased.toFixed(1)} (${x.series.at(-1).rebased >= 100 ? '+' : ''}${(x.series.at(-1).rebased - 100).toFixed(1)}%)`).join(', ')}. A line above 100 means the price ended higher than where the chart starts.${windowNote ? ` ${windowNote}` : ''}` : null}
+        values={chartedStocks.map((x) => [x.ticker, `${x.series.at(-1).rebased.toFixed(1)} on ${x.series.at(-1).date}`])}
+        method={`Each close divided by the company's first close in the chart${cmpWin ? ` (${cmpWin.first})` : ''} x 100.${windowNote ? ` ${windowNote}` : ''}`}
+        unavailable={(cmp.stocks || []).filter((x) => x.status === 'ok' && x.series?.length).length < 1 ? 'No price series were stored for the compared companies.' : null}>
+        <CompareChart stocks={cmp.stocks} height={detailed ? 420 : 320} />
+      </ChartBlock>
+      <RiskReturnScatter stocks={cmp.stocks} period={cmp.period} note={windowNote} />
+      {detailed && <CorrelationHeatmap tickers={cmpTickers.map((tk) => { const c = cmp.companies.find((x) => x.ticker === tk); return c?.market && c.market !== task.market ? `${tk}:${c.market}` : tk })} market={task.market} period={cmp.period} title="Correlation of daily returns" />}
+    </>
+  ) : null
+  const simpleBySection = {
+    overview: comparing ? null : overviewSimple(marketData, name),
+    technical: technicalSimple(t?.analysis, name),
+    fundamental: f ? fundamentalSimple(f.metrics, f.interpretation) : null,
+    news: newsSimple(news),
+    risk: riskSimple(risk),
+  }
+  const reportExtras = {
+    overview: !comparing && marketData ? <DataQualityCard prices={marketData} /> : null,
+    technical: technicalCharts,
+    fundamental: fundamentalCharts,
+    news: newsCharts,
+    risk: riskCharts,
+    comparison: cmp ? <>{!detailed && <CompareQuick data={comparisonSimple(cmp)} tickers={cmpTickers} />}{comparisonCharts}</> : null,
+    process: plan && detailed ? <SupervisorGantt steps={plan.steps} taskId={task.task_id} /> : null,
+  }
+
   const technicalBlock = (
     <>
-      <div id="technical" className="scroll-mt-32">{t && <TechnicalSection t={t} detailed={detailed} />}</div>
+      <div id="technical" className="scroll-mt-32">{t && <TechnicalSection t={t} detailed={detailed} name={task.company_name || task.ticker} />}</div>
       {technicalResult?.status === 'failed' && <Alert>Technical analysis failed: {technicalResult.error_message}</Alert>}
     </>
   )
   const fundamentalBlock = (
     <>
-      <div id="fundamental" className="scroll-mt-32">{f && <FundamentalSummary f={f} />}</div>
+      <div id="fundamental" className="scroll-mt-32">{f && (detailed ? <FundamentalSummary f={f} /> : (
+        <Card title="Fundamental analysis"><SummaryCard data={fundamentalSimple(f.metrics, f.interpretation)} /><KeyTiles tiles={fundamentalSimple(f.metrics)?.tiles} className="mt-3" /></Card>
+      ))}</div>
+      {f && <Card title="Fundamental charts"><div className="space-y-6">{fundamentalCharts}</div></Card>}
       {f && detailed && <FundamentalDetails f={f} />}
       {f && !detailed && <FundamentalSimple f={f} />}
       {fundamentalResult?.status === 'failed' && <Alert>Fundamental analysis failed: {fundamentalResult.error_message}</Alert>}
@@ -180,6 +262,8 @@ function ResearchView({ id }) {
   )
   const newsBlock = (
     <>
+      {news && !detailed && <Card title="News in plain words"><SummaryCard data={newsSimple(news)} /><KeyTiles tiles={newsSimple(news)?.tiles} className="mt-3" /></Card>}
+      {news && <Card title="News charts"><div className="space-y-6">{newsCharts}</div></Card>}
       {news && <NewsPanel news={news} detailed={detailed} limit={detailed ? null : 5} />}
       {newsResult?.status === 'failed' && (
         <Card title="News & sentiment">
@@ -190,6 +274,8 @@ function ResearchView({ id }) {
   )
   const riskBlock = (
     <>
+      {risk && !detailed && <Card title="Risk in plain words"><SummaryCard data={riskSimple(risk)} /><KeyTiles tiles={riskSimple(risk)?.tiles} className="mt-3" /></Card>}
+      {risk && <Card title="Risk charts"><div className="grid items-start gap-6 lg:grid-cols-2">{riskCharts}</div></Card>}
       {risk && <RiskPanel risk={risk} detailed={detailed} />}
       {riskResult?.status === 'failed' && (
         <Card title="Risk analysis">
@@ -262,6 +348,7 @@ function ResearchView({ id }) {
           <StatusBadge status={task.status === 'Completed' && plan?.report_status === 'Partial' ? 'Partial' : task.status} /> <span className="tnum">{task.market} · {task.requested_period} · started {dateTime(task.created_at)}</span>
           {plan?.mode && <RouteChip mode={plan.mode} scope={plan.scope} />}
           {reportStatus && <ReportBadge status={reportStatus} />}
+          <EvaluationChip taskId={task.task_id} ready={task.status === 'Completed'} />
         </p>
       </div>
 
@@ -272,9 +359,9 @@ function ResearchView({ id }) {
         <div className="ml-auto flex flex-wrap gap-2">
           {task.report && (
             <>
-              <Button variant="secondary" className="px-3 py-1.5" onClick={() => Research.download(task.task_id, 'pdf').catch((e) => setError(e.message))}><FileDown size={14} /> PDF</Button>
-              <Button variant="secondary" className="px-3 py-1.5" onClick={() => Research.download(task.task_id, 'md').catch((e) => setError(e.message))}><FileCode2 size={14} /> Markdown</Button>
-              <Button variant="secondary" className="px-3 py-1.5" onClick={() => Research.download(task.task_id, 'xlsx').catch((e) => setError(e.message))}><Sheet size={14} /> Excel</Button>
+              <PdfMenu taskId={task.task_id} onError={setError} />
+              <Button variant="secondary" className="px-3 py-1.5" title="Downloads always contain the full detailed report" onClick={() => Research.download(task.task_id, 'md').catch((e) => setError(e.message))}><FileCode2 size={14} /> Markdown</Button>
+              <Button variant="secondary" className="px-3 py-1.5" title="Downloads always contain the full detailed report" onClick={() => Research.download(task.task_id, 'xlsx').catch((e) => setError(e.message))}><Sheet size={14} /> Excel</Button>
             </>
           )}
           {!comparing && saved !== null && (
@@ -312,6 +399,7 @@ function ResearchView({ id }) {
           ) : (
             <SupervisorTimeline embedded taskId={task.task_id} data={plan} reload={reloadSteps} running={running} detailed={detailed} onChange={load} open={openStep} onOpen={setOpenStep} />
           )}
+          {plan && detailed && <div className="mt-6 border-t border-white/[0.06] pt-5"><SupervisorGantt steps={plan.steps} taskId={task.task_id} /></div>}
         </Card>
       </div>
       {task.error_message && <Alert kind={task.status === 'Failed' ? 'error' : 'warning'}>{task.error_message}</Alert>}
@@ -324,12 +412,14 @@ function ResearchView({ id }) {
           { id: 'details', label: 'Charts and details', icon: BarChart3 },
         ]} />
       )}
-      {report && <TabPanel idBase="report-view" id="report" value={view}><ReportView report={report} onAuthor={showAuthor} /></TabPanel>}
+      {report && <TabPanel idBase="report-view" id="report" value={view}><ReportView report={report} onAuthor={showAuthor} simple={simpleBySection} extras={reportExtras} /></TabPanel>}
       {view === 'details' && <>
 
       {cmp && (
-        <div id="comparison" className="scroll-mt-32">
-          <ComparisonPanel cmp={cmp} detailed={detailed} />
+        <div id="comparison" className="scroll-mt-32 space-y-6">
+          {!detailed && <Card title="Comparison in plain words"><CompareQuick data={comparisonSimple(cmp)} tickers={cmp.companies.map((c) => c.ticker)} /></Card>}
+          <Card title="Comparison charts"><div className="space-y-6">{comparisonCharts}</div></Card>
+          {detailed && <ComparisonPanel cmp={cmp} detailed={detailed} />}
         </div>
       )}
       {comparisonResult?.status === 'failed' && <Alert>Comparison unavailable: {comparisonResult.error_message}</Alert>}
@@ -369,7 +459,8 @@ function ResearchView({ id }) {
 
       {marketData && !comparing && (
         <Card title="Price data quality" id="data-quality">
-          <div className="tnum flex flex-wrap gap-x-6 gap-y-1 text-sm text-beige-300">
+          <DataQualityCard prices={marketData} />
+          <div className="tnum mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-beige-300" hidden={!detailed}>
             <span>Last close: <b className="text-beige-50">{num(marketData.summary.last_close)} {marketData.currency}</b></span>
             <span>Range: {marketData.summary.first_date} to {marketData.summary.last_date}</span>
             <span>Rows kept: {marketData.validation.output_rows}/{marketData.validation.input_rows}</span>
@@ -719,36 +810,34 @@ function ListBlock({ title, items, tone }) {
   )
 }
 
-function TechnicalSection({ t, detailed }) {
+function TechnicalSection({ t, detailed, name }) {
   const a = t.analysis
   const i = t.interpretation
+  const simple = technicalSimple(a, name)
   return (
-    <>
+    <ModeHeight className="space-y-6">
       <Card
         title="Technical analysis"
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <TrendBadge trend={a.ml_trend} prefix="Last 20 days" />
-            <SignalBadge signal={i.overall_signal} confidence={i.confidence} prefix={`Indicators (${a.period})`} />
+            {detailed && <SignalBadge signal={i.overall_signal} confidence={i.confidence} prefix={`Indicators (${a.period})`} />}
           </div>
         }
       >
-        <p className="text-beige-100">{i.summary}</p>
-        <div className="mt-4">
-          <IndicatorTiles analysis={a} />
+        {detailed ? <p className="text-beige-100">{i.summary}</p> : <SummaryCard data={simple} />}
+        <div className="mt-4">{detailed ? <IndicatorTiles analysis={a} /> : <KeyTiles tiles={simple?.tiles} />}</div>
+        <div className="mt-5 space-y-6">
+          <TechnicalFigure series={a.series} conditions={a.conditions} currency={a.currency} ticker={t.ticker} />
+          {detailed && <ReturnsHistogram series={a.series} ticker={t.ticker} />}
         </div>
-        <div className="mt-5">
-          {detailed ? (
-            <TechnicalChart series={a.series} currency={a.currency} />
-          ) : (
-            <PriceChart bars={a.series} currency={a.currency} />
-          )}
-        </div>
-        <p className="mt-2 text-xs text-beige-500">
-          Window {a.analysis_start} to {a.analysis_end} ({a.bars_in_window} trading days); indicators warmed up on{' '}
-          {a.bars_total} days of history. Interpretation written by{' '}
-          {t.generated_by === 'rule-based' ? 'rule-based fallback' : t.generated_by}. {t.disclaimer}
-        </p>
+        {detailed && (
+          <p className="mt-2 text-xs text-beige-500">
+            Window {a.analysis_start} to {a.analysis_end} ({a.bars_in_window} trading days); indicators warmed up on{' '}
+            {a.bars_total} days of history. RSI 14 (Wilder), MACD 12/26/9, volatility = annualised std of daily log returns (252 days). Interpretation written by{' '}
+            {t.generated_by === 'rule-based' ? 'rule-based fallback' : t.generated_by}. {t.disclaimer}
+          </p>
+        )}
         {t.ungrounded_numbers?.length > 0 && (
           <div className="mt-2">
             <Alert kind="warning">
@@ -758,30 +847,34 @@ function TechnicalSection({ t, detailed }) {
           </div>
         )}
       </Card>
-      <div className="grid items-start gap-6 lg:grid-cols-2">
-        <Card title="What the indicators show">
-          <dl className="space-y-3 text-sm">
-            {[
-              ['Trend', i.trend],
-              ['Moving averages', i.moving_averages],
-              ['Momentum', i.momentum],
-              ['Volatility', i.volatility],
-            ].map(([k, v]) => (
-              <div key={k}>
-                <dt className="font-semibold text-beige-100">{k}</dt>
-                <dd className="text-beige-300">{v}</dd>
-              </div>
-            ))}
-          </dl>
-          <div className="mt-4">
-            <TrendDetails trend={a.trend} />
-          </div>
-        </Card>
-        <Card title={detailed ? 'Predefined technical conditions' : 'Signals present now'}>
-          <ConditionsTable conditions={detailed ? a.conditions : a.conditions.filter((c) => c.status === 'met')} />
-        </Card>
-      </div>
-    </>
+      {detailed ? (
+        <div className="grid items-start gap-6 lg:grid-cols-2">
+          <Card title="What the indicators show">
+            <dl className="space-y-3 text-sm">
+              {[
+                ['Trend', i.trend],
+                ['Moving averages', i.moving_averages],
+                ['Momentum', i.momentum],
+                ['Volatility', i.volatility],
+              ].map(([k, v]) => (
+                <div key={k}>
+                  <dt className="font-semibold text-beige-100">{k}</dt>
+                  <dd className="text-beige-300">{v}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="mt-4">
+              <TrendDetails trend={a.trend} />
+            </div>
+          </Card>
+          <Card title="Predefined technical conditions">
+            <ConditionsTable conditions={a.conditions} />
+          </Card>
+        </div>
+      ) : (
+        <Card title="Signals present now"><ConditionsTable conditions={a.conditions.filter((c) => c.status === 'met')} /></Card>
+      )}
+    </ModeHeight>
   )
 }
 

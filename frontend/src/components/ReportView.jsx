@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom'
 import { ArrowDownToLine, BookOpen, ClipboardList, ExternalLink, Info, Quote } from 'lucide-react'
 import { agentInfo } from '../agents'
 import { Badge, ReportBadge, RouteChip } from './Badge'
+import { LabelMark, ModeHeight, useExperience } from './Experience'
+import { KeyTiles, SummaryCard } from './SimpleView'
 
 // The consolidated research report (Module 8) in the browser: the same sections, labels and numbered sources as the
 // Markdown / PDF / Excel downloads, read from the Report Generation Agent's stored output.
@@ -13,8 +15,11 @@ export const LABELS = {
   interpretation: { text: 'Automated interpretation', tone: 'warn', title: 'Levels, signals, sentiment and explanations from fixed rules or a trained model' },
 }
 
-export function LabelChip({ label }) {
+// A full chip in the Detailed view, a small dot in the Simple view (force="chip" for the legend)
+export function LabelChip({ label, force }) {
+  const { detailed } = useExperience()
   const l = LABELS[label] || LABELS.interpretation
+  if (!detailed && force !== 'chip') return <LabelMark kind={label} force="dot" />
   return <Badge tone={l.tone} size="xs" title={l.title}>{l.text}</Badge>
 }
 
@@ -237,11 +242,13 @@ export function AuthorPill({ authors, onAuthor }) {
 // Inline markdown: **bold**, _italic_, [text](url), (https://...) links, and [S#] / [S#]-[S#] citations
 const INLINE = /(\*\*[^*]+\*\*|(?<![\w])_[^_]+_(?![\w])|\[S\d+\]-\[S\d+\]|\[S\d+\]|\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\(https?:\/\/[^)\s]+\)|https?:\/\/[^\s);]+)/g
 export function Inline({ text }) {
+  const { detailed } = useExperience()
   const parts = String(text).split(INLINE)
   return parts.map((p, i) => {
     if (!p) return null
     if (p.startsWith('**') && p.endsWith('**')) return <strong key={i} className="font-semibold text-beige-50"><Inline text={p.slice(2, -2)} /></strong>
     if (/^_[^_]+_$/.test(p)) return <em key={i} className="text-beige-300"><Inline text={p.slice(1, -1)} /></em>
+    if (!detailed && /^\[S\d+\](-\[S\d+\])?$/.test(p)) return null // Simple view: no citation ids inline (each section has a "sources" link)
     let m = /^\[S(\d+)\]-\[S(\d+)\]$/.exec(p)
     if (m) return <Fragment key={i}><Cite id={`S${m[1]}`} />–<Cite id={`S${m[2]}`} /></Fragment>
     m = /^\[(S\d+)\]$/.exec(p)
@@ -256,7 +263,7 @@ export function Inline({ text }) {
 }
 
 // Block markdown used by the report: paragraphs, bullet lists (with continuation lines) and tables
-export function MiniMarkdown({ text }) {
+export function MiniMarkdown({ text, hideTables = false }) {
   const lines = String(text).split('\n')
   const out = []
   let i = 0
@@ -269,6 +276,7 @@ export function MiniMarkdown({ text }) {
         i++
       }
       const [head, ...body] = rows
+      if (hideTables) continue
       out.push(
         <div key={`t${i}`} className="my-2 overflow-x-auto rounded-lg ring-1 ring-white/[0.06]">
           <table className="tnum w-full text-left text-[13px]">
@@ -304,8 +312,53 @@ export function MiniMarkdown({ text }) {
   return out
 }
 
+const isTableOnly = (text) => String(text).split('\n').filter((l) => l.trim()).every((l) => l.startsWith('|'))
+// What the Simple view leaves to the Detailed view, per section: advanced risk measures and the Supervisor's attempt log
+const DETAILED_ONLY = {
+  risk: [/\bVaR\b|downside deviation|\bbeta\b/i, 'with advanced measures (value at risk, beta, downside deviation)'],
+}
+const isAdvanced = (b, sectionId) => !!DETAILED_ONLY[sectionId]?.[0].test(`${b.heading || ''} ${b.text}`)
+// The Research process block's "Attempts and problems" list (the attempt log) is Detailed-only; the rest of the block stays
+const ATTEMPTS_HEAD = /^\*\*Attempts and problems\*\*/
+const hasAttemptLog = (b) => String(b.text).split('\n').some((l) => ATTEMPTS_HEAD.test(l.trim()))
+function withoutAttemptLog(text) {
+  const out = []
+  let skip = false
+  for (const line of String(text).split('\n')) {
+    const t = line.trim()
+    if (ATTEMPTS_HEAD.test(t)) { skip = true; continue }
+    if (skip && (t === '' || t.startsWith('- ') || line.startsWith('  '))) continue
+    skip = false
+    out.push(line)
+  }
+  return out.join('\n')
+}
+const hiddenInSimple = (b, sectionId) => isTableOnly(b.text) || isAdvanced(b, sectionId) || hasAttemptLog(b)
+
+function hiddenNote(tables, advanced, sectionId, attempts) {
+  const parts = []
+  if (attempts) parts.push('the attempt log (retries and errors)')
+  if (tables) parts.push(`${tables} table${tables === 1 ? '' : 's'} with every exact value`)
+  if (advanced) parts.push(`${advanced} block${advanced === 1 ? '' : 's'} ${DETAILED_ONLY[sectionId][1]}`)
+  const text = `${parts.join(' and ')} ${tables + advanced + (attempts ? 1 : 0) === 1 ? 'is' : 'are'} in the Detailed view.`
+  return text[0].toUpperCase() + text.slice(1)
+}
+
 function Block({ b }) {
+  const { detailed } = useExperience()
   const inline = (b.text.match(/\[S\d+\]/g) || []).length > 0
+  if (!detailed) {
+    if (isTableOnly(b.text)) return null
+    return (
+      <div className="mt-3">
+        {b.heading && <h4 className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-beige-100"><LabelChip label={b.label} />{b.heading}</h4>}
+        <div className={b.heading ? '' : 'flex items-start gap-2'}>
+          {!b.heading && <span className="mt-2"><LabelChip label={b.label} /></span>}
+          <div className="min-w-0"><MiniMarkdown text={withoutAttemptLog(b.text)} hideTables /></div>
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="mt-3">
       {b.heading && <h4 className="mb-1.5 text-sm font-semibold text-beige-100">{b.heading}</h4>}
@@ -326,6 +379,7 @@ function Block({ b }) {
 export const sectionAnchor = (id) => `report-${id}`
 
 export function ReportSummary({ report, onAuthor }) {
+  const { detailed } = useExperience()
   const sources = useMemo(() => Object.fromEntries((report.sources || []).map((s) => [s.id, s])), [report])
   return (
     <SourcesContext.Provider value={sources}>
@@ -350,8 +404,8 @@ export function ReportSummary({ report, onAuthor }) {
               <div className="mb-1 flex flex-wrap items-center gap-1.5">
                 <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-beige-500">{f.topic}</span>
                 <LabelChip label={f.label} />
-                {f.citations.slice(0, 6).map((c) => <Cite key={c} id={c} />)}
-                {f.citations.length > 6 && <span className="text-[11px] text-beige-500">+{f.citations.length - 6}</span>}
+                {detailed && f.citations.slice(0, 6).map((c) => <Cite key={c} id={c} />)}
+                {detailed && f.citations.length > 6 && <span className="text-[11px] text-beige-500">+{f.citations.length - 6}</span>}
               </div>
               <p className="tnum text-sm text-beige-100">{f.text}</p>
             </li>
@@ -364,17 +418,20 @@ export function ReportSummary({ report, onAuthor }) {
 }
 
 export function Legend() {
+  const { detailed } = useExperience()
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3 text-xs text-beige-400">
       <Info size={14} className="text-orange-400" aria-hidden />
       <span className="font-medium text-beige-200">How to read this report:</span>
-      {Object.entries(LABELS).map(([k, l]) => <span key={k} className="inline-flex items-center gap-1.5"><LabelChip label={k} /> {l.title.toLowerCase()}</span>)}
-      <span className="inline-flex items-center gap-1.5"><Cite id="S1" /> a citation: it points to the numbered list of sources at the end</span>
+      {Object.entries(LABELS).map(([k, l]) => <span key={k} className="inline-flex items-center gap-1.5"><LabelChip label={k} /> {detailed ? l.title.toLowerCase() : l.text}</span>)}
+      {detailed ? <span className="inline-flex items-center gap-1.5"><Cite id="S1" /> a citation: it points to the numbered list of sources at the end</span> : <span>Simple view: summaries and key numbers; tables and citation ids are in the Detailed view.</span>}
     </div>
   )
 }
 
-export default function ReportView({ report, onAuthor }) {
+// simple: section id -> { summary, tiles } for the Simple view; extras: section id -> charts shown under the section's summary
+export default function ReportView({ report, onAuthor, simple = {}, extras = {} }) {
+  const { detailed } = useExperience()
   const sections = report.sections
   const sources = useMemo(() => Object.fromEntries((report.sources || []).map((s) => [s.id, s])), [report])
   return (
@@ -395,7 +452,16 @@ export default function ReportView({ report, onAuthor }) {
           ) : (
             <>
               {s.reason && <p className="mt-2 text-sm text-beige-400">{s.reason}</p>}
-              {s.blocks.map((b, k) => <Block key={k} b={b} />)}
+              <ModeHeight>
+              {simple[s.id] && <SummaryCard data={simple[s.id]} className="mt-3" />}
+              {simple[s.id]?.tiles?.length > 0 && <KeyTiles tiles={simple[s.id].tiles} className="mt-3" />}
+              {extras[s.id] && <div className="mt-4 space-y-5">{extras[s.id]}</div>}
+              {s.blocks.map((b, k) => (!detailed && isAdvanced(b, s.id) ? null : <Block key={k} b={b} />))}
+              {!detailed && s.blocks.some((b) => hiddenInSimple(b, s.id)) && (
+                <p className="mt-3 text-xs text-beige-500" data-hidden-tables>{hiddenNote(s.blocks.filter((b) => isTableOnly(b.text)).length, s.blocks.filter((b) => !isTableOnly(b.text) && isAdvanced(b, s.id)).length, s.id, s.blocks.some(hasAttemptLog))}</p>
+              )}
+              {!detailed && s.blocks.some((b) => b.citations?.length) && <a href={`#${sectionAnchor('sources')}`} className="mt-2 inline-block text-xs text-orange-300 hover:underline">sources</a>}
+              </ModeHeight>
               {s.id === 'limitations' && (
                 <p className="mt-4 text-sm text-beige-300"><strong className="text-beige-50">Not investment advice.</strong> This report describes historical and reported data; it does not recommend buying or selling any security.</p>
               )}
@@ -421,8 +487,8 @@ export default function ReportView({ report, onAuthor }) {
               <div className="tnum mt-0.5 flex flex-wrap gap-x-3 pl-9 text-[11px] text-beige-500">
                 {s.published_at && <span>published {s.published_at.slice(0, 16).replace('T', ' ')}</span>}
                 {s.data_as_of && <span>data as of {s.data_as_of.slice(0, 10)}</span>}
-                {s.retrieved_at && <span>retrieved {s.retrieved_at.slice(0, 16).replace('T', ' ')} UTC</span>}
-                {s.content_hash && <span title={s.content_hash} className="font-mono"><Quote size={9} className="mr-0.5 inline" aria-hidden />sha256 {s.content_hash.slice(0, 12)}…</span>}
+                {detailed && s.retrieved_at && <span>retrieved {s.retrieved_at.slice(0, 16).replace('T', ' ')} UTC</span>}
+                {detailed && s.content_hash && <span title={s.content_hash} className="font-mono"><Quote size={9} className="mr-0.5 inline" aria-hidden />Content hash sha256 {s.content_hash.slice(0, 12)}…</span>}
               </div>
             </li>
           ))}

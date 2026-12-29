@@ -140,6 +140,8 @@ def analyze_volatility(dates: Sequence[str], closes: Sequence[float], bench=None
         downside_deviation_1y=downside_deviation(rets),
         var_95_1d=historical_var(rets),
         var_window_days=len(rets),
+        var_returns=[round(x, 6) for x in rets],
+        var_dates=list(dates[-len(rets):]) if rets else [],
         benchmark=bstats,
         rolling=rolling,
     )

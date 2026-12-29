@@ -26,3 +26,7 @@ data/raw/
 data/processed/*.csv.gz
 
 docs/
+
+# pytest --cov output
+.coverage
+htmlcov/

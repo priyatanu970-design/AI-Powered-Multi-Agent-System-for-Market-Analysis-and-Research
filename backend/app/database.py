@@ -20,6 +20,8 @@ SessionLocal: sessionmaker[Session] | None = None
 def init_engine(database_url: str | None = None) -> Engine:
     """(Re)create the engine and session factory. Tests call this with a SQLite URL."""
     global engine, SessionLocal
+    if engine is not None:
+        engine.dispose()  # close the old pool's connections (tests switch databases); otherwise they leak until GC
     url = database_url or get_settings().database_url
     connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}
     engine = create_engine(url, pool_pre_ping=True, connect_args=connect_args)
@@ -41,6 +43,7 @@ def _add_missing_columns() -> None:
     Each entry is additive and nullable, so old rows simply have no value."""
     additions = {
         "source_documents": [("data_as_of", "VARCHAR(10)")],
+        "research_tasks": [("resource_usage", "JSON")],
         "task_steps": [("attempt_log", "JSON"), ("validation", "JSON")],
         "research_requests": [("report_status", "VARCHAR(16)"), ("report_note", "TEXT"), ("report_triggered_at", "DATETIME"),
                               ("supervisor_conflicts", "JSON")],
@@ -54,6 +57,18 @@ def _add_missing_columns() -> None:
             if name not in existing:
                 with engine.begin() as conn:
                     conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
+
+
+def ping() -> bool:
+    """True when the database answers a trivial query (used by /api/health)."""
+    if engine is None:
+        return False
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+        return True
+    except Exception:
+        return False
 
 
 def new_session() -> Session:

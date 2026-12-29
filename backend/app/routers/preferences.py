@@ -23,7 +23,8 @@ def get_or_create_preferences(db: Session, user: User) -> UserPreferences:
 
 
 @router.get("/options", response_model=PreferenceOptions)
-def options() -> PreferenceOptions:
+def options(_: User = Depends(get_current_user)) -> PreferenceOptions:
+    """The choices on the Preferences page (signed-in users only, like every route except auth and health)."""
     return PreferenceOptions(
         markets=[OptionOut(value=m.value, label=label) for m, label in MARKET_LABELS.items()],
         periods=[OptionOut(value=p.value, label=label) for p, label in PERIOD_LABELS.items()],

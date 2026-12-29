@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { trendColor } from './Badges'
 import { C, axis, baseLayout, loadPlotly, purgeChart } from './plotly'
+import { chartConfig } from './chartTheme'
 
 // One line per stock, rebased to 100 at the start of the period, labelled with the trend model's verdict
 export const LINE_COLORS = ['#D7F25A', '#FFFFFF', '#8FA63A', '#9a9a95', '#ECFA9E', '#6f6f6b']
@@ -43,7 +44,7 @@ export default function CompareChart({ stocks, height = 460 }) {
     })
     loadPlotly().then((Plotly) => {
       if (cancelled || !el.current) return
-      Plotly.react(el.current, data, layout, { responsive: true, displaylogo: false })
+      Plotly.react(el.current, data, layout, chartConfig(Plotly, 'stockit_chart'))
       setLoading(false)
     })
     return () => {

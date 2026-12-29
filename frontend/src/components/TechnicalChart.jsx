@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { C, axis, baseLayout, loadPlotly, purgeChart } from './plotly'
+import { chartConfig } from './chartTheme'
 
 const OVERLAYS = [
   { key: 'sma_20', label: 'SMA 20', color: C.sma20, dash: 'solid' },
@@ -72,7 +73,7 @@ export default function TechnicalChart({ series, currency }) {
 
     loadPlotly().then((Plotly) => {
       if (cancelled || !el.current) return
-      Plotly.react(el.current, data, layout, { responsive: true, displaylogo: false })
+      Plotly.react(el.current, data, layout, chartConfig(Plotly, 'stockit_chart'))
       setLoading(false)
     })
     return () => {

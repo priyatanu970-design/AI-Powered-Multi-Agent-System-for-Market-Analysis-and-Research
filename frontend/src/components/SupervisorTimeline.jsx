@@ -112,12 +112,12 @@ function Track({ step, selected, onSelect, detailed }) {
           )}
         </div>
         <div className="min-w-[130px] text-right text-xs text-beige-400">
-          {step.attempts > 1 ? `${step.attempts} attempts · ` : ''}
-          {step.duration_ms != null ? `${(step.duration_ms / 1000).toFixed(1)} s` : step.status === 'running' ? 'running…' : retrying ? 'retrying…' : ''}
+          {detailed && step.attempts > 1 ? `${step.attempts} attempts · ` : ''}
+          {detailed && step.duration_ms != null ? `${(step.duration_ms / 1000).toFixed(1)} s` : step.status === 'running' ? 'working…' : retrying ? 'trying again…' : ''}
         </div>
       </div>
       <p className={`mt-1 text-xs ${['unavailable', 'failed', 'completed_with_gaps', 'retrying'].includes(step.status) ? 'text-amber-300' : 'text-beige-300'}`}>
-        {retrying ? 'Retrying' : end ? end.text : step.status === 'running' ? 'Running' : 'Waiting'}
+        {detailed ? (retrying ? 'Retrying' : end ? end.text : step.status === 'running' ? 'Running' : 'Waiting') : retrying ? 'Trying again' : step.status === 'completed' ? 'Done' : step.status === 'completed_with_gaps' ? 'Done (some data missing)' : ['unavailable', 'failed'].includes(step.status) ? "Couldn't get data" : step.status === 'not_needed' ? 'Not needed' : step.status === 'running' ? 'Working' : end ? end.text : 'Waiting'}
         {step.output_summary ? ` · ${step.output_summary}` : step.error_message ? ` · ${step.error_message}` : ''}
       </p>
       {detailed && (
@@ -133,7 +133,7 @@ function Track({ step, selected, onSelect, detailed }) {
   )
 }
 
-function Detail({ step, canRetry, onRetry, busy }) {
+function Detail({ step, canRetry, onRetry, busy, detailed }) {
   return (
     <div className="mt-3 rounded-lg border border-white/[0.06] bg-white/[0.02] p-3 text-xs text-beige-300">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -145,9 +145,9 @@ function Detail({ step, canRetry, onRetry, busy }) {
         )}
       </div>
       <p className="mt-1"><span className="text-beige-500">Why:</span> {step.reason}</p>
-      <p className="mt-1"><span className="text-beige-500">Input given:</span> {step.input_summary || 'not assigned yet'}</p>
+      {detailed && <p className="mt-1"><span className="text-beige-500">Input given:</span> {step.input_summary || 'not assigned yet'}</p>}
       <p className="mt-1"><span className="text-beige-500">Output:</span> {step.output_summary || step.error_message || 'none yet'}</p>
-      {step.attempt_log?.length > 0 && (
+      {detailed && step.attempt_log?.length > 0 && (
         <div className="mt-2">
           <p className="text-beige-500">Attempts</p>
           <ul className="mt-0.5 space-y-0.5">
@@ -163,7 +163,7 @@ function Detail({ step, canRetry, onRetry, busy }) {
           </ul>
         </div>
       )}
-      {step.validation && (
+      {detailed && step.validation && (
         <div className="mt-2">
           <p className="text-beige-500">Validation: {step.validation.status.replace(/_/g, ' ')}</p>
           {step.validation.issues.length > 0 && (
@@ -254,7 +254,7 @@ export default function SupervisorTimeline({ taskId, data, reload, running, deta
       <p className="mt-3 text-[11px] text-beige-500">
         F = finished · F* = finished with gaps · N = not available (nothing was made up) · E = a failed attempt · T = the Supervisor retried · ticks: queued, assigned, running, validated. A dimmed dashed row = planned but not needed for this request, so it was never run.
       </p>
-      {sel && <Detail step={sel} canRetry={canRetry(sel)} onRetry={() => retry(sel.step)} busy={busy} />}
+      {sel && <Detail step={sel} canRetry={canRetry(sel)} onRetry={() => retry(sel.step)} busy={busy} detailed={detailed} />}
       {detailed && data.supervisor_conflicts?.length > 0 && (
         <ul className="mt-3 space-y-1 text-xs text-beige-300">
           {data.supervisor_conflicts.map((c, i) => (

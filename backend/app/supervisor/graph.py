@@ -250,6 +250,7 @@ class Supervisor:
                      **({"output_summary": None, "validation": None} if self.run_attempts[step] == 1 else {}))
         self._log_attempt(row, n=row.attempts, started=_now().isoformat(), ended=None, outcome="running", error_type=None, error=None)
         self.ctx.attempt = row.attempts
+        log.info("task=%s step=%s agent=%s attempt=%s started", self.task.task_id, step, spec.agent, row.attempts)
         t0 = time.monotonic()
         try:
             out = spec.run(self.ctx, inp)
@@ -269,6 +270,8 @@ class Supervisor:
         ms = state.get("step_ms")
         if state.get("error"):
             e = state["error"]
+            log.warning("task=%s step=%s attempt=%s error type=%s kind=%s duration_ms=%s", self.task.task_id, step, row.attempts,
+                        e["type"], e["kind"], ms)
             self._log_attempt(row, _finish=True, ended=_now().isoformat(), outcome="error", error_type=e["type"], error=e["message"], kind=e["kind"])
             return {}
         out, dumped, summary = self.pending.pop(step)
@@ -298,6 +301,7 @@ class Supervisor:
         self._log_attempt(row, _finish=True, ended=_now().isoformat(), outcome="gaps" if gaps else "ok", error_type=None, error=None)
         text = summary + (f" (gaps: {'; '.join(i['detail'] for i in result['issues'][:2])})" if gaps else "")
         self._update(row, status="completed_with_gaps" if gaps else "completed", finished_at=_now(), duration_ms=ms, output_summary=text, error_message=None)
+        log.info("task=%s step=%s attempt=%s status=%s duration_ms=%s", self.task.task_id, step, row.attempts, row.status, ms)
         return {"error": None}
 
     def _after_validate(self, state: SupervisorState) -> str:
@@ -334,6 +338,7 @@ class Supervisor:
         step = state["current"]
         tries = self.rows[step].attempts
         reason = e["message"] + (f" (gave up after {tries} attempts)" if e["kind"] == TRANSIENT and tries > 1 else "")
+        log.warning("task=%s step=%s status=unavailable attempts=%s type=%s", self.task.task_id, step, tries, e["type"])
         self._record_unavailable(step, reason, ms=state.get("step_ms"), error_type=e["type"])
         return {"error": None}
 
@@ -350,6 +355,7 @@ class Supervisor:
         self.task.error_message = f"Market data unavailable for {self.task.ticker} on {self.task.market}: {reason}"
         self.task.completed_at = _now()
         self.db.commit()
+        log.warning("task=%s step=market_data status=failed: task failed, no market data", self.task.task_id)
         return {}
 
     def _step_info(self) -> dict[str, dict]:
@@ -431,6 +437,7 @@ class Supervisor:
         self._update(row, status=status, validation=v, finished_at=_now(), duration_ms=int((time.monotonic() - t0) * 1000),
                      output_summary=f"{out.report_status} report: {present} section(s) present, {len(out.sources)} numbered sources, "
                                     f"{out.completeness.blocks} labelled blocks")
+        log.info("task=%s step=report status=%s report=%s duration_ms=%s", self.task.task_id, status, out.report_status, row.duration_ms)
         return {}
 
     def _finalize(self, state: SupervisorState) -> dict:
@@ -443,6 +450,7 @@ class Supervisor:
             if state.get("gate") == "hold":
                 task.error_message = task.request.report_note
         self.db.commit()
+        log.info("task=%s step=finalize status=%s", task.task_id, task.status)
         return {}
 
     def run(self, task_id: int) -> None:

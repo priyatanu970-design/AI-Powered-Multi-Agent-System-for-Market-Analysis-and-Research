@@ -15,4 +15,6 @@ langgraph>=0.2
 scikit-learn==1.9.1
 joblib==1.6.0
 reportlab>=4.2
+matplotlib==3.11.2  # charts in the PDF report (pinned: the PDF layout was checked with this version)
 openpyxl==3.1.5
+httpx>=0.27  # the optional live link check (Module 10 evaluation)

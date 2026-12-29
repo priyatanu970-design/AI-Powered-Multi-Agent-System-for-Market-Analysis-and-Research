@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from app.fundamentals.peers import default_peers
 from app.market_data.base import MarketDataProvider, ProviderError
 from app.market_data.markets import AnalysisPeriod, InvalidTickerError, Market, normalize_ticker
+from app.market_data.usage import map_with_context
 from app.market_data.validation import validate_price_history
 from app.ml.registry import TrendPrediction
 from app.technicals.analysis import WARMUP_FETCH, OverallSignal, TechnicalAnalysis, compute_technical_analysis
@@ -109,7 +110,7 @@ def compare_stocks(
 ) -> list[StockSnapshot]:
     unique = list(dict.fromkeys(t.strip().upper() for t in tickers if t.strip()))[:MAX_COMPARE]
     with ThreadPoolExecutor(max_workers=MAX_COMPARE) as pool:
-        return list(pool.map(lambda t: snapshot(provider, t, market, period), unique))
+        return map_with_context(pool, lambda t: snapshot(provider, t, market, period), unique)
 
 
 def similar_stocks(
@@ -120,5 +121,5 @@ def similar_stocks(
     profile = provider.get_profile(symbol, market)
     candidates = default_peers(profile.sector, symbol, market, limit=limit + 4)
     with ThreadPoolExecutor(max_workers=6) as pool:
-        snaps = list(pool.map(lambda tm: snapshot(provider, tm[0], tm[1], period, sparkline=True), candidates))
+        snaps = map_with_context(pool, lambda tm: snapshot(provider, tm[0], tm[1], period, sparkline=True), candidates)
     return profile.sector, [s for s in snaps if s.status == "ok"][:limit]

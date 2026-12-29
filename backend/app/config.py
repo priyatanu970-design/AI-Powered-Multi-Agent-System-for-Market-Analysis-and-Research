@@ -5,6 +5,8 @@ from functools import lru_cache
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _INSECURE_DEFAULT_SECRET = "change-me-in-env"
+APP_VERSION = "0.4.0"
+DEV_ENVIRONMENTS = ("development", "test")  # the only places the default JWT secret is accepted
 
 
 class Settings(BaseSettings):
@@ -12,6 +14,7 @@ class Settings(BaseSettings):
 
     app_name: str = "StockIT"
     environment: str = "development"  # "development" | "production" | "test"
+    log_level: str = "INFO"  # LOG_LEVEL: DEBUG | INFO | WARNING | ERROR
 
     # Database: PostgreSQL in normal use, SQLite allowed for quick local runs and tests.
     database_url: str = "postgresql+psycopg2://stock:stock@localhost:5432/stock_research"
@@ -51,9 +54,11 @@ class Settings(BaseSettings):
         return bool(self.gemini_api_key)
 
     def check_production_safety(self) -> None:
-        if self.environment == "production":
+        """Outside development and test, a real JWT secret is required (any other ENVIRONMENT value counts as deployed)."""
+        if self.environment not in DEV_ENVIRONMENTS:
             if self.jwt_secret_key == _INSECURE_DEFAULT_SECRET or len(self.jwt_secret_key) < 32:
-                raise RuntimeError("Set a strong JWT_SECRET_KEY (32+ characters) before running in production.")
+                raise RuntimeError(f"Set a strong JWT_SECRET_KEY (32+ characters) before running with ENVIRONMENT={self.environment}.")
+        if self.environment == "production":
             if not self.cookie_secure:
                 raise RuntimeError("COOKIE_SECURE must be true in production (HTTPS).")
 

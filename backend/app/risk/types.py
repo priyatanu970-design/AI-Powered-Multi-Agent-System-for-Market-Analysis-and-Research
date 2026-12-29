@@ -52,6 +52,9 @@ class VolatilityAnalysis(BaseModel):
     var_95_1d: float | None  # negative fraction: the 5th-percentile one-day return over the last year
     var_window_days: int
     benchmark: BenchmarkStats
+    # The daily returns VaR, downside deviation and the 1-year volatility use (the VaR histogram plots them); empty in older reports
+    var_returns: list[float] = []
+    var_dates: list[str] = []
     rolling: RollingVolatility
 
 

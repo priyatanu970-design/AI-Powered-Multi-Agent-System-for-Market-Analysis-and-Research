@@ -1,3 +1,4 @@
+import { useExperience } from './Experience'
 import { useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { Play, Trash2 } from 'lucide-react'
@@ -15,6 +16,7 @@ export const signed = (v, d = 2) => (v == null ? '—' : `${v > 0 ? '+' : ''}${(
 const Na = ({ why }) => <span className="text-xs text-beige-500" title={why}>n/a</span>
 
 function Row({ s, data, load, onResearch, onRemove, compact }) {
+  const { detailed } = useExperience() // the Simple view hides the 1-month, trend and news columns
   const onVisible = useCallback(() => load(s), [load, s])
   const ref = useVisible(onVisible)
   const tech = data?.tech, risk = data?.risk, news = data?.news
@@ -33,18 +35,18 @@ function Row({ s, data, load, onResearch, onRemove, compact }) {
       <td className={`tnum px-3 text-right font-medium ${changeClass(tech?.dayChange)}`}>
         {loading(tech) ? <Skeleton className="ml-auto h-4 w-12" /> : tech.error ? <Na why={tech.error} /> : signed(tech.dayChange)}
       </td>
-      <td className="hidden px-3 md:table-cell">
+      <td className={`hidden px-3 ${detailed ? 'md:table-cell' : ''}`}>
         {loading(tech) ? <Skeleton className={`h-7 ${compact ? 'w-[84px]' : 'w-[110px]'}`} /> : tech.error ? <Na why={tech.error} /> : (
           <span title={`1-month change ${signed(tech.monthChange, 1)}`}><Sparkline values={tech.closes} width={compact ? 84 : 110} height={28} color={(tech.monthChange ?? 0) >= 0 ? UP : DOWN} /></span>
         )}
       </td>
-      <td className="hidden px-3 lg:table-cell">
+      <td className={`hidden px-3 ${detailed ? 'lg:table-cell' : ''}`}>
         {loading(tech) ? <Skeleton className="h-5 w-20" /> : tech.error ? <Na why={tech.error} /> : <TrendBadge trend={tech.trend} showConfidence={false} />}
       </td>
       <td className="hidden px-3 sm:table-cell">
         {loading(risk) ? <Skeleton className="h-5 w-20" /> : risk.error ? <Na why={risk.error} /> : <RiskBadge level={risk.level} prefix="" />}
       </td>
-      <td className="hidden px-3 sm:table-cell">
+      <td className={`hidden px-3 ${detailed ? 'sm:table-cell' : ''}`}>
         {loading(news) ? <Skeleton className="h-3 w-3 rounded-full" /> : news.error ? <SentimentDot label={null} /> : <SentimentDot label={news.label} showText />}
       </td>
       {(onResearch || onRemove) && (
@@ -68,6 +70,7 @@ function Row({ s, data, load, onResearch, onRemove, compact }) {
 }
 
 export default function WatchlistTable({ items, rows, onResearch, onRemove, compact = false }) {
+  const { detailed } = useExperience()
   return (
     <div className="-mx-5 -mb-5 overflow-x-auto">
       <table className="w-full text-sm">
@@ -76,10 +79,10 @@ export default function WatchlistTable({ items, rows, onResearch, onRemove, comp
             <th className="px-4 py-2 font-medium">Stock</th>
             <th className="px-3 py-2 text-right font-medium">Price</th>
             <th className="px-3 py-2 text-right font-medium">Day</th>
-            <th className="hidden px-3 py-2 font-medium md:table-cell">1 month</th>
-            <th className="hidden whitespace-nowrap px-3 py-2 font-medium lg:table-cell" title="Trend model over the last 20 trading days">20-day trend</th>
+            <th className={`hidden px-3 py-2 font-medium ${detailed ? 'md:table-cell' : ''}`}>1 month</th>
+            <th className={`hidden whitespace-nowrap px-3 py-2 font-medium ${detailed ? 'lg:table-cell' : ''}`} title="Trend model over the last 20 trading days">20-day trend</th>
             <th className="hidden px-3 py-2 font-medium sm:table-cell" title="Risk agent, 1-year window">Risk</th>
-            <th className="hidden px-3 py-2 font-medium sm:table-cell" title="News sentiment from recent headlines">News</th>
+            <th className={`hidden px-3 py-2 font-medium ${detailed ? 'sm:table-cell' : ''}`} title="News sentiment from recent headlines">News</th>
             {(onResearch || onRemove) && <th className="px-4 py-2" />}
           </tr>
         </thead>

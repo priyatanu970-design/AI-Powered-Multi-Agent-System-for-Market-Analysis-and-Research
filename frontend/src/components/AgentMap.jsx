@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useExperience } from './Experience'
 import { ArrowDownToLine, FileStack, ListOrdered, MessageSquareText, X } from 'lucide-react'
 import { AGENTS, agentInfo, agentKey } from '../agents'
 
@@ -26,7 +27,15 @@ const secs = (ms) => (ms == null ? null : `${(ms / 1000).toFixed(1)} s`)
 const failedAttempts = (s) => (s.attempt_log || []).filter((a) => ['error', 'invalid'].includes(a.outcome)).length
 
 // Node state -> look, the letter in the corner and the words used on the card and in its aria-label
-function stateOf(node, maxRetries) {
+// Simple view: plain words and no timings
+const PLAIN_PANEL = new Set(['Done', 'Done (some data missing)', "Couldn't get data", 'Not needed', 'Waiting', 'Working…', 'Trying again'])
+const PLAIN = { not_needed: 'Not needed', retrying: 'Trying again', running: 'Working…', completed: 'Done', gaps: 'Done (some data missing)', unavailable: "Couldn't get data", failed: "Couldn't get data", waiting: 'Waiting' }
+function stateOf(node, maxRetries, plain) {
+  const st = stateDetail(node, maxRetries)
+  return plain ? { ...st, text: PLAIN[st.key] || st.text, spoken: PLAIN[st.key] || st.spoken } : st
+}
+
+function stateDetail(node, maxRetries) {
   const s = node.status
   const retries = failedAttempts(node)
   if (s === 'not_needed') return { key: 'not_needed', text: 'not needed', spoken: 'not needed for this request' }
@@ -101,7 +110,8 @@ const EDGE = {
 export default function AgentMap({ data, selected, onSelect, highlight, onShowTimeline, onJump, reportSections = [] }) {
   const outer = useRef(null)
   const [width, setWidth] = useState(0)
-  const graph = useMemo(() => build(data), [data])
+  const { detailed } = useExperience()
+  const graph = useMemo(() => build(data, !detailed), [data, detailed])
   const ready = !!graph
 
   useLayoutEffect(() => {
@@ -149,7 +159,7 @@ export default function AgentMap({ data, selected, onSelect, highlight, onShowTi
   )
 }
 
-function build(data) {
+function build(data, plain) {
   if (!data?.steps?.length) return null
   const steps = data.steps
   const maxRetries = data.max_retries ?? 2
@@ -182,7 +192,7 @@ function build(data) {
     let y = PAD_Y + (totalH - PAD_Y * 2 - heights[ci]) / 2
     c.forEach((n) => {
       const w = widthOf(n)
-      nodes.push({ ...n, col: ci, x: x + (colW[ci] - w) / 2, y, w, h: H, state: stateOf(n, maxRetries) })
+      nodes.push({ ...n, col: ci, x: x + (colW[ci] - w) / 2, y, w, h: H, state: stateOf(n, maxRetries, plain) })
       y += H + GAP_Y
     })
     x += colW[ci] + GAP_X
@@ -294,7 +304,7 @@ function Panel({ n, data, onClose, onShowTimeline, onJump, reportSections }) {
       </div>
       {n.kind === 'step' && (
         <>
-          <p className="mt-1 text-xs text-beige-400">{n.label} · {n.state.text}{n.attempts > 1 ? ` · ${n.attempts} attempts` : ''}</p>
+          <p className="mt-1 text-xs text-beige-400">{n.label} · {n.state.text}{n.attempts > 1 && !PLAIN_PANEL.has(n.state.text) ? ` · ${n.attempts} attempts` : ''}</p>
           <p className="mt-2 text-xs text-beige-300"><span className="text-beige-500">Why:</span> {n.reason}</p>
           {(n.output_summary || n.error_message) && <p className="mt-1 text-xs text-beige-300"><span className="text-beige-500">Result:</span> {n.output_summary || n.error_message}</p>}
         </>

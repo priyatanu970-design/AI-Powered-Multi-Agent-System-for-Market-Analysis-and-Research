@@ -16,7 +16,8 @@ def test_preferences_defaults_and_update(auth_client):
     assert bad.status_code == 422
 
 
-def test_preference_options(client):
+def test_preference_options(client, auth_client):
+    assert client.cookies.get("access_token")  # signed in: like every route except auth and health
     opts = client.get("/api/preferences/options").json()
     assert {o["value"] for o in opts["markets"]} == {"NSE", "BSE", "NASDAQ", "NYSE"}
     assert [o["value"] for o in opts["periods"]] == ["1M", "3M", "6M", "1Y", "5Y"]

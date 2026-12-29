@@ -75,10 +75,13 @@ export const Watchlist = {
   list: () => api('/api/watchlist'),
   add: (data) => api('/api/watchlist', { method: 'POST', body: data }),
   remove: (id) => api(`/api/watchlist/${id}`, { method: 'DELETE' }),
+  sectors: () => api('/api/watchlist/sectors'),
 }
 
 export const Market = {
   indices: () => api('/api/market/indices'),
+  // tickers: ['TCS', 'INFY'] or ['AAPL:NASDAQ', ...]; the stock of interest first
+  correlation: (tickers, market, period = '1Y') => api(`/api/market/correlation?${new URLSearchParams({ tickers: tickers.join(','), market, period })}`),
   search: (q, market) => api(`/api/market/search?${new URLSearchParams({ q, ...(market ? { market } : {}) })}`),
   prices: (ticker, market, period) =>
     api(`/api/market/${encodeURIComponent(ticker)}/prices?${new URLSearchParams({ market, period })}`),
@@ -117,8 +120,8 @@ export const Research = {
   },
   rerun: (id) => api(`/api/research/${id}/rerun`, { method: 'POST' }),
   // ext: pdf | md | xlsx. The server names the file StockIT_<TICKER>_<YYYY-MM-DD>_report.<ext>
-  download: async (id, ext = 'pdf') => {
-    const res = await api(`/api/research/${id}/report.${ext}`, { raw: true })
+  download: async (id, ext = 'pdf', variant) => {
+    const res = await api(`/api/research/${id}/report.${ext}${variant ? `?variant=${variant}` : ''}`, { raw: true })
     const blob = await res.blob()
     const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '')?.[1] || `StockIT_report_${id}.${ext}`
     const url = URL.createObjectURL(blob)
@@ -135,6 +138,13 @@ export const Research = {
 
 export const Sources = {
   list: (type) => api(`/api/sources${type ? `?${new URLSearchParams({ type })}` : ''}`),
+}
+
+export const Evaluation = {
+  summary: () => api('/api/evaluation/summary'),
+  task: (id) => api(`/api/evaluation/tasks/${id}`),
+  calculations: () => api('/api/evaluation/calculations'),
+  checkLinks: (taskId) => api('/api/evaluation/links/check', { method: 'POST', body: taskId ? { task_id: taskId } : {} }),
 }
 
 export const History = {

@@ -34,6 +34,7 @@ from app.market_data.base import (
     TickerNotFoundError,
     with_content_hash,
 )
+from app.market_data.usage import count_cache_hit, count_external
 from app.market_data.markets import (
     BENCHMARKS,
     YAHOO_EXCHANGES,
@@ -170,12 +171,15 @@ class _TTLCache:
         with self._lock:
             self._data.pop(key, None)
 
-    def get_or_set(self, key: tuple, fn: Callable[[], T]) -> T:
+    def get_or_set(self, key: tuple, fn: Callable[[], T], calls: int = 1) -> T:
+        """`calls` = how many requests to Yahoo one miss makes (counted per research task, see app.market_data.usage)."""
         now = time.monotonic()
         with self._lock:
             hit = self._data.get(key)
             if hit and now - hit[0] < self.ttl:
+                count_cache_hit()
                 return hit[1]
+        count_external(str(key[0]), calls)  # counted before the call: a failed request is still a request
         value = fn()
         with self._lock:
             self._data[key] = (now, value)
@@ -319,6 +323,7 @@ class YFinanceProvider:
         ]
         currency = None
         try:
+            count_external("history_metadata")
             currency = (yf.Ticker(symbol).history_metadata or {}).get("currency")
         except Exception:  # metadata is optional
             pass
@@ -393,7 +398,7 @@ class YFinanceProvider:
             except Exception as exc:
                 raise ProviderError(f"Financial statements download failed for {symbol}: {exc}") from exc
 
-        income, balance, cash = self._cache.get_or_set(("financials", symbol), fetch)
+        income, balance, cash = self._cache.get_or_set(("financials", symbol), fetch, calls=3)  # three statements
         if not income and not balance:
             raise TickerNotFoundError(f"No financial statements for {symbol} ({market.value})")
         return with_content_hash(FinancialStatements(

@@ -1,0 +1,102 @@
+{
+  "generated_at": "2026-12-28T13:31:38+00:00",
+  "data": "live Yahoo Finance",
+  "requests": 11,
+  "completion": {
+    "total": 11,
+    "completed": 10,
+    "partial": 1,
+    "failed": 0,
+    "running": 0,
+    "completion_rate": 1.0,
+    "complete_rate": 0.9091
+  },
+  "retries": {
+    "retries_used": 3,
+    "steps_retried": 2,
+    "recovered": 1,
+    "not_recovered": 1
+  },
+  "response_time_seconds": {
+    "count": 11,
+    "mean": 9.54,
+    "median": 7.08,
+    "p90": 14.81,
+    "max": 24.08
+  },
+  "slowest_agent": {
+    "agent": "fundamental_analysis",
+    "median_ms": 5151.0,
+    "p90_ms": 8018.4
+  },
+  "api_cost": {
+    "verified": true,
+    "usd": 0.0,
+    "inr": 0.0
+  },
+  "external_requests_per_report": {
+    "count": 11,
+    "mean": 14.3,
+    "median": 9.0,
+    "p90": 30.0,
+    "max": 30
+  },
+  "citations": {
+    "coverage": {
+      "cited": 293,
+      "blocks": 293,
+      "rate": 1.0
+    },
+    "resolution": {
+      "resolved": 1211,
+      "citations": 1211,
+      "rate": 1.0
+    },
+    "source_completeness": {
+      "complete": 205,
+      "external_sources": 205,
+      "rate": 1.0
+    }
+  },
+  "correctness": {
+    "matches": 252,
+    "checks": 252,
+    "rate": 1.0,
+    "by_kind": {
+      "last_close": {
+        "checks": 12,
+        "matches": 12
+      },
+      "last_close_date": {
+        "checks": 12,
+        "matches": 12
+      },
+      "period_return": {
+        "checks": 12,
+        "matches": 12
+      },
+      "news_date": {
+        "checks": 104,
+        "matches": 104
+      },
+      "ratio": {
+        "checks": 112,
+        "matches": 112
+      }
+    },
+    "not_checkable": 0
+  },
+  "mismatches": 0,
+  "links": {
+    "checked": 50,
+    "reachable": 28,
+    "redirected": 19,
+    "broken": 0,
+    "skipped": 3,
+    "healthy_rate": 1.0
+  },
+  "end_to_end": {
+    "reports": 11,
+    "passing": 11
+  }
+}

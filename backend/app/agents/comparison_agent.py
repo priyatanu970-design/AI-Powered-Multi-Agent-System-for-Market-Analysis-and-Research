@@ -23,6 +23,7 @@ from app.config import get_settings
 from app.fundamentals.analysis import compute_fundamental_metrics
 from app.market_data.base import MarketDataProvider, ProviderError, SourceInfo
 from app.market_data.markets import AnalysisPeriod, InvalidTickerError, Market, normalize_ticker
+from app.market_data.usage import map_with_context
 from app.market_data.validation import validate_price_history
 from app.risk.drawdown import analyze_drawdown
 from app.risk.volatility import analyze_volatility
@@ -346,7 +347,7 @@ class ComparisonAgent:
 
         ok_cols = [c for c in cols if c.status == "ok"]
         with ThreadPoolExecutor(max_workers=max(1, len(ok_cols))) as pool:
-            for t, d, src, notes, risk in pool.map(lambda c: work(c.ticker), ok_cols):
+            for t, d, src, notes, risk in map_with_context(pool, lambda c: work(c.ticker), ok_cols):
                 data[t] = d
                 sources += src
                 gaps += notes

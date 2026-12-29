@@ -17,6 +17,7 @@ from app.market_data.base import MarketDataProvider, ProviderError, TickerNotFou
 from app.market_data.markets import AnalysisPeriod, InvalidTickerError, Market, normalize_ticker
 from app.market_data.validation import summarize_prices, validate_price_history
 from app.models import User
+from app.risk.correlation import fetch_correlations
 from app.technicals.analysis import WARMUP_FETCH, compute_technical_analysis
 from app.technicals.comparison import compare_stocks, similar_stocks
 
@@ -62,6 +63,35 @@ def indices(_: User = Depends(get_current_user), provider: MarketDataProvider = 
             item["reason"] = str(exc)
         out.append(item)
     return {"indices": out}
+
+
+@router.get("/correlation")
+def correlation(
+    tickers: str = Query(min_length=1, max_length=200, description="Comma-separated tickers, the stock of interest first; TICKER:MARKET for another market"),
+    market: Market = Market.NSE,
+    period: AnalysisPeriod = AnalysisPeriod.ONE_YEAR,
+    _: User = Depends(get_current_user),
+    provider: MarketDataProvider = Depends(get_provider),
+):
+    """Correlation of daily returns between a stock and its peers (risk heatmap). A peer without prices is listed as unavailable."""
+    items: list[tuple[str, Market]] = []
+    for raw in [t.strip() for t in tickers.split(",") if t.strip()]:
+        sym, _sep, mk = raw.partition(":")
+        try:
+            m = Market(mk.upper()) if mk else market
+            items.append((normalize_ticker(sym, m), m))
+        except (ValueError, InvalidTickerError) as exc:
+            raise HTTPException(status_code=422, detail=f"Invalid ticker '{raw}': {exc}") from exc
+    if len(items) < 2:
+        raise HTTPException(status_code=422, detail="Give the stock and at least one other ticker")
+
+    def fetch(ticker: str, m: Market):
+        cleaned, _report = validate_price_history(provider.get_price_history(ticker, m, period))
+        bars = [b for b in cleaned.bars if b.close is not None]
+        return [b.date for b in bars], [b.close for b in bars]
+
+    out = fetch_correlations(items, fetch)
+    return {"market": market, "period": period, **out}
 
 
 @router.get("/search")

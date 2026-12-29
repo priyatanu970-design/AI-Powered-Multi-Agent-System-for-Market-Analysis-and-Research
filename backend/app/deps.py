@@ -50,6 +50,7 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
     user = db.get(User, user_id)
     if user is None:
         raise _unauthorized("Account not found. Please sign in again.")
+    request.state.user_id = user.user_id  # for the request log line (the id only)
     return user
 
 

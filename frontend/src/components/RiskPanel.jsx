@@ -1,7 +1,9 @@
-import { useEffect, useRef } from 'react'
 import { Card } from './ui'
 import { Badge as SharedBadge } from './Badge'
-import { C, axis, baseLayout, loadPlotly, purgeChart } from './plotly'
+import ChartBlock from './ChartBlock'
+import { LabelMark, Term } from './Experience'
+import Plot from './Plot'
+import { C, axis, baseLayout } from './plotly'
 import { label, num, pct } from '../format'
 
 // Risk analysis (Module 6). Used by the research page and the stock page.
@@ -31,10 +33,9 @@ const TAG_TITLE = {
   Calculated: 'Computed by code from retrieved data',
   'Automated interpretation': 'A level or explanation produced by fixed rules',
 }
+// Fact / Calculated / Automated interpretation: a dot in the Simple view, a chip in the Detailed view
 function Tag({ kind }) {
-  return (
-    <SharedBadge tone={TAGS[kind]} size="xs" title={TAG_TITLE[kind]} className="shrink-0">{kind}</SharedBadge>
-  )
+  return TAGS[kind] && TAG_TITLE[kind] ? <LabelMark kind={kind} /> : null
 }
 
 function Tile({ title, children, sub, tag }) {
@@ -54,23 +55,9 @@ const dayFmt = (iso) => iso || '—'
 const money = (v, cur) => (v == null ? '—' : `${num(v)} ${cur || ''}`.trim())
 const signed = (v) => (v == null ? '—' : `${v > 0 ? '+' : ''}${(v * 100).toFixed(1)}%`)
 
-// ---------- charts ----------
+// ---------- charts (shared theme, with "What this means" / exact values under each) ----------
 function Chart({ data, layout, height = 280, label: aria }) {
-  const el = useRef(null)
-  useEffect(() => {
-    let cancelled = false
-    loadPlotly().then((P) => {
-      if (!cancelled && el.current) P.react(el.current, data, layout, { responsive: true, displaylogo: false })
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [data, layout])
-  useEffect(() => {
-    const node = el.current
-    return () => purgeChart(node)
-  }, [])
-  return <div ref={el} role="img" aria-label={aria} style={{ height }} />
+  return <Plot data={data} layout={layout} height={height} label={aria} filename={aria} />
 }
 
 function VolatilityChart({ vol }) {
@@ -89,7 +76,16 @@ function VolatilityChart({ vol }) {
     xaxis: axis({ type: 'date' }),
     yaxis: axis({ ticksuffix: '%', title: { text: `${r.window_days}-day volatility, annualised`, font: { color: C.axis } } }),
   })
-  return <Chart data={data} layout={layout} label="Rolling volatility compared with the market index" />
+  const last = r.stock.filter((x) => x != null).at(-1)
+  const lastB = r.benchmark.filter((x) => x != null).at(-1)
+  return (
+    <ChartBlock title={null} label="calculated"
+      means={last == null ? null : `Lately the price has been swinging about ${(last * 100).toFixed(0)}% a year${lastB != null ? `, versus ${(lastB * 100).toFixed(0)}% for ${bench.name}` : ''}. When the lime line is higher, the stock is bumpier than the market.`}
+      values={[['Latest 20-day', last == null ? 'n/a' : pct(last)], [bench.name || 'Index', lastB == null ? 'n/a' : pct(lastB)], ['Points', String(r.dates.length)]]}
+      method={`Rolling ${r.window_days}-day standard deviation of daily log returns x sqrt(252).`}>
+      <Chart data={data} layout={layout} label="Rolling volatility compared with the market index" />
+    </ChartBlock>
+  )
 }
 
 function DrawdownChart({ dd }) {
@@ -114,7 +110,14 @@ function DrawdownChart({ dd }) {
     xaxis: axis({ type: 'date' }),
     yaxis: axis({ ticksuffix: '%', title: { text: 'Below the highest price so far', font: { color: C.axis } } }),
   })
-  return <Chart data={data} layout={layout} label="Underwater chart: how far the price was below its previous high" />
+  return (
+    <ChartBlock title={null} label="calculated"
+      means={`The red area shows how far the price was below its highest point so far. The deepest dip was ${pct(dd.max_drawdown)}${w ? `, from ${w.peak_date} to ${w.trough_date}${w.recovered ? '' : ', and it has not yet climbed back'}` : ''}.`}
+      values={[['Max drawdown', pct(dd.max_drawdown)], ['Now vs 1-year high', pct(dd.current_drawdown_from_1y_high)], ['Days', String(u.dates.length)]]}
+      method="Drawdown = close / highest close so far - 1, every trading day.">
+      <Chart data={data} layout={layout} label="Underwater chart: how far the price was below its previous high" />
+    </ChartBlock>
+  )
 }
 
 // ---------- parts ----------
@@ -300,7 +303,7 @@ function RiskTable({ checks, detailed }) {
 
 function PointsTable({ rows, total, max, head, note }) {
   return (
-    <div className="overflow-x-auto">
+    <div className="overflow-x-auto" data-points-table={head}>
       <table className="w-full text-left text-sm">
         <thead className="text-[11px] uppercase tracking-wide text-beige-500">
           <tr><th className="py-1.5 pr-3">Factor</th><th className="pr-3">{head}</th><th className="pr-3">Max</th><th>Reason</th></tr>
@@ -350,7 +353,7 @@ export default function RiskPanel({ risk, detailed = false, className = '' }) {
   return (
     <Card title="Risk analysis" className={className} id="risk">
       <div className="space-y-6">
-        <Headline risk={risk} />
+        {detailed && <Headline risk={risk} />}
         <Disagreements conflicts={risk.conflicts} detailed={detailed} />
 
         {!detailed && (
@@ -397,11 +400,11 @@ export default function RiskPanel({ risk, detailed = false, className = '' }) {
           </>
         )}
 
-        <Section title={`Rolling volatility${b.status === 'available' ? ` vs ${b.name}` : ''}`} tags={['Calculated']}>
+        <Section title={<><Term k="volatility">Rolling volatility</Term>{b.status === 'available' ? ` vs ${b.name}` : ''}</>} tags={['Calculated']}>
           <VolatilityChart vol={v} />
         </Section>
 
-        <Section id="risk-drawdown" title="Drawdown" tags={['Calculated']}>
+        <Section id="risk-drawdown" title={<Term k="drawdown">Drawdown</Term>} tags={['Calculated']}>
           <p className="mb-2 text-sm text-beige-300">
             {dd.worst ? (
               <>
