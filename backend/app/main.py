@@ -2,12 +2,19 @@ import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
+from app.database import Base, engine
+from app import models  # noqa: F401 - ensures all ORM tables are registered
 from app.routers import auth, market, watchlist, preferences, research, agents, stock_routes
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
 )
+
+try:
+    Base.metadata.create_all(bind=engine)
+except Exception as db_init_err:
+    logging.getLogger(__name__).warning(f"Database table auto-init notice: {db_init_err}")
 
 # Initialize FastAPI application
 app = FastAPI(

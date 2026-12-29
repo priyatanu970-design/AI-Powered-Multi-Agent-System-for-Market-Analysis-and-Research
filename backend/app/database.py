@@ -1,18 +1,30 @@
+import os
 from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
 from app.config import settings
 
-# Create SQLAlchemy engine connected to PostgreSQL
+db_url = os.getenv("POSTGRES_URL") or os.getenv("DATABASE_URL") or settings.DATABASE_URL
+
+# SQLAlchemy 2.0 requires 'postgresql://' instead of 'postgres://'
+if db_url.startswith("postgres://"):
+    db_url = db_url.replace("postgres://", "postgresql://", 1)
+
+# On Vercel serverless without an external Postgres URL, use ephemeral /tmp SQLite instead of failing on localhost:5432
+if os.getenv("VERCEL") and "localhost" in db_url:
+    db_url = "sqlite:////tmp/stock_research.db"
+
+connect_args = {"check_same_thread": False} if db_url.startswith("sqlite") else {}
+
 engine = create_engine(
-    settings.DATABASE_URL,
-    echo=False
+    db_url,
+    connect_args=connect_args,
+    pool_pre_ping=True,
+    echo=False,
 )
 
-# Session factory for handling database transactions
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-
-# Base class for SQLAlchemy ORM models
 Base = declarative_base()
+
 
 def get_db():
     """
@@ -24,4 +36,3 @@ def get_db():
         yield db
     finally:
         db.close()
-
