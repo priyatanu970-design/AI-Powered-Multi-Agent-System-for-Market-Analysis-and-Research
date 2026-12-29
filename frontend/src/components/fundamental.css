@@ -11,7 +11,7 @@
 .fa-sub { margin: 20px 0 4px; font-size: 14px; font-weight: 600; color: var(--eq-strong); }
 .fa-peer-form { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .fa-peer-form .input { flex: 1; min-width: 220px; }
-.fa-conf-high { border-color: rgba(0, 179, 134, 0.35); background: var(--eq-brand-soft); color: var(--eq-brand-ink); }
+.fa-conf-high { border-color: rgba(0, 149, 179, 0.35); background: var(--eq-brand-soft); color: var(--eq-brand-ink); }
 .fa-conf-medium { border-color: rgba(217, 138, 6, 0.35); background: rgba(245, 158, 11, 0.08); color: #8a5a05; }
 .fa-conf-low { border-color: rgba(235, 91, 60, 0.35); background: rgba(235, 91, 60, 0.08); color: var(--eq-down); }
 .fa-fund-sub { margin-top: 4px; color: var(--eq-muted); font-size: 11px; }

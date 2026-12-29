@@ -1,7 +1,7 @@
 .ta-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .ta-verdict-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px; margin: 0 0 14px; padding: 14px; border: 1px solid var(--eq-line); border-radius: 12px; background: var(--eq-inset); }
 .ta-verdict { flex: none; padding: 6px 12px; border: 1px solid var(--eq-line); border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; }
-.ta-verdict.upward { border-color: rgba(0, 179, 134, 0.4); background: var(--eq-brand-soft); color: var(--eq-brand-ink); }
+.ta-verdict.upward { border-color: rgba(0, 149, 179, 0.4); background: var(--eq-brand-soft); color: var(--eq-brand-ink); }
 .ta-verdict.downward { border-color: rgba(235, 91, 60, 0.4); background: rgba(235, 91, 60, 0.08); color: var(--eq-down); }
 .ta-verdict.mixed { border-color: rgba(217, 138, 6, 0.4); background: rgba(245, 158, 11, 0.09); color: #8a5a05; }
 .ta-verdict.insufficient { color: var(--eq-muted); }

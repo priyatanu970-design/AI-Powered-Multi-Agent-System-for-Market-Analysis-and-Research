@@ -4,7 +4,7 @@ import { useApi } from "../hooks";
 import { dateTimeOf } from "../format";
 import "./technical.css";
 
-const UP = "#00b386";
+const UP = "#0095b3";
 const DOWN = "#eb5b3c";
 const PERIODS = [["6mo", "6M"], ["1y", "1Y"], ["5y", "5Y"]];
 const OVERLAYS = [
@@ -79,7 +79,7 @@ export default function TechnicalCard({ ticker, market, currency }) {
     yaxis: { ...AXIS, side: "right", range: [0, 100], tickvals: [0, 30, 50, 70, 100] },
     shapes: [
       { type: "rect", xref: "paper", x0: 0, x1: 1, y0: 70, y1: 100, fillcolor: "rgba(235,91,60,0.06)", line: { width: 0 } },
-      { type: "rect", xref: "paper", x0: 0, x1: 1, y0: 0, y1: 30, fillcolor: "rgba(0,179,134,0.06)", line: { width: 0 } },
+      { type: "rect", xref: "paper", x0: 0, x1: 1, y0: 0, y1: 30, fillcolor: "rgba(0, 149, 179,0.06)", line: { width: 0 } },
       { type: "line", xref: "paper", x0: 0, x1: 1, y0: 70, y1: 70, line: { color: DOWN, width: 1, dash: "dot" } },
       { type: "line", xref: "paper", x0: 0, x1: 1, y0: 30, y1: 30, line: { color: UP, width: 1, dash: "dot" } },
     ],
@@ -89,7 +89,7 @@ export default function TechnicalCard({ ticker, market, currency }) {
     if (!s) return [];
     return [
       { type: "bar", name: "Histogram", x: s.dates, y: s.macd_hist,
-        marker: { color: s.macd_hist.map((v) => (v == null ? "rgba(0,0,0,0)" : v >= 0 ? "rgba(0,179,134,0.45)" : "rgba(235,91,60,0.45)")) } },
+        marker: { color: s.macd_hist.map((v) => (v == null ? "rgba(0,0,0,0)" : v >= 0 ? "rgba(0, 149, 179,0.45)" : "rgba(235,91,60,0.45)")) } },
       line("MACD", s.dates, s.macd, "#2b8cff"),
       line("Signal", s.dates, s.macd_signal, "#d98a06"),
     ];
