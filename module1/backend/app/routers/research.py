@@ -1,9 +1,10 @@
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from fastapi.responses import Response
+from pydantic import BaseModel, Field
 from sqlalchemy import desc, exists, select
 from sqlalchemy.orm import Session
 
-from .. import catalog
+from .. import catalog, intent
 from ..database import get_db
 from ..deps import get_current_user
 from .. import evaluation, report_export
@@ -39,6 +40,17 @@ def create_task(db: Session, user: User, ticker: str, market: str | None, period
     db.refresh(task)
     background.add_task(run_research_task, task.task_id)
     return to_out(task, False)
+
+
+class ParseIn(BaseModel):
+    text: str = Field(default="", max_length=300)
+
+
+@router.post("/parse")
+def parse_request(body: ParseIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Free-text request -> ticker / market / period (rule-based; nothing is started, the user confirms in the form)."""
+    prefs = get_or_create_prefs(db, user)
+    return intent.understand(body.text, default_market=prefs.market, default_period=prefs.analysis_period)
 
 
 @router.post("", response_model=ResearchTaskOut, status_code=status.HTTP_201_CREATED)
@@ -98,6 +110,15 @@ def task_evaluation(task_id: int, user: User = Depends(get_current_user), db: Se
     return evaluation.evaluate_task(db, _own_task(db, user, task_id))
 
 
+@router.post("/{task_id}/verify-links")
+def verify_task_links(task_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Open every source / article link of this report right now and say which work (needs internet on the server)."""
+    task = _own_task(db, user, task_id)
+    if task.report is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "No report yet.")
+    return evaluation.verify_links(task.report.content)
+
+
 @router.get("/{task_id}/report.md")
 def download_markdown(task_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     rep = _consolidated(db, user, task_id)
@@ -110,3 +131,11 @@ def download_pdf(task_id: int, user: User = Depends(get_current_user), db: Sessi
     rep = _consolidated(db, user, task_id)
     return Response(report_export.to_pdf(rep), media_type="application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="{report_export.filename(rep, "pdf")}"'})
+
+
+@router.get("/{task_id}/report.zip")
+def download_bundle(task_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Markdown + chart images (SVG) + PDF in one ZIP - the Markdown with real charts."""
+    rep = _consolidated(db, user, task_id)
+    return Response(report_export.to_zip(rep), media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{report_export.filename(rep, "zip")}"'})

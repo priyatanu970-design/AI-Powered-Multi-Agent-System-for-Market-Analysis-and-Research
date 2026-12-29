@@ -115,13 +115,15 @@ plan -> fetch_data -> dispatch -> run_agent -> validate -+-> dispatch (next agen
 * **Conflicts**: the Risk agent's findings plus the supervisor's own cross-checks (rising trend vs falling profit when Risk is unavailable, synthetic vs real data mixed, financials older than the prices). They are reported, never hidden or "resolved".
 * **Report Generation Agent** (`agents/report.py`): company overview, the four analyses, conflicting findings, **source links with retrieval times**, data limitations and the supervisor's step log in one structured JSON report.
   Every statement is labelled *fact*, *calculated* or *interpretation*. The executive summary is rule-based by default; `LLM_PROVIDER=anthropic` lets an LLM rewrite it from the structured facts only, and the result is rejected if it adds a number or sounds like advice.
-* **Downloads**: PDF (`report_export.to_pdf`, ReportLab) and Markdown from the report window, or `GET /api/research/{id}/report.pdf|.md` (owner only).
+* **Describe it in words**: the Start-research card has a free-text box (`POST /api/research/parse`, `app/intent.py`). It is rule-based: it finds a supported ticker/company, a market and a period, shows what it assumed and fills the form. It refuses to guess when the company is unknown or two are named.
+* **Verify links**: Quality tab -> *Verify links now* (`POST /api/research/{id}/verify-links`) really opens every source/article link (HEAD, then GET) and lists working / blocked / broken ones.
+* **Downloads**: ZIP bundle `GET /api/research/{id}/report.zip` (report.md with chart images + SVG charts + PDF); PDF (`report_export.to_pdf`, ReportLab) and Markdown from the report window, or `GET /api/research/{id}/report.pdf|.md` (owner only).
 * **Persistence**: each research task stores `research_tasks`, one `agent_results` row per agent (with `attempts`), one `supervisor` row (plan, outcome, full step log, conflicts), `research_reports` (consolidated JSON) and the `source_documents` logged during the run. Verified on PostgreSQL 16 (JSONB) as well as SQLite.
 * **UI**: NSE-inspired chrome (navy bars, orange accent, market-watch strip, dense tables; independent of NSE, no NSE logo or data) in light and dark; the report window shows the executive summary, conflicts, the supervisor workflow with retries, per-agent tabs, sources and limitations.
   The market-watch strip is display-only (not research input) and shows a **SYNTHETIC DEMO** badge with the demo provider.
 
 ## Milestone 4 (PDF section 5, week 8) – dashboard, reliability, evaluation, deployment
-* **Dashboard:** price + RSI/MACD charts with support/resistance, fundamentals chart, news with "why it may matter", risk, saved stocks, history, PDF/Markdown export (charts are in the PDF and web view; Markdown is text only).
+* **Dashboard:** price + RSI/MACD charts with support/resistance, fundamentals chart, news with "why it may matter", risk, saved stocks, history, PDF/Markdown/ZIP export (charts are in the PDF, the web view and the ZIP as SVG files; the plain Markdown carries text sparklines and data tables).
 * **Reliability tests:** `backend/tests/test_m4_reliability.py` (every outside service timing out / 5xx / 429 / garbage) + supervisor retry tests. See `docs/TESTING.md`.
 * **Evaluation:** "Quality" tab in every report, `GET /api/evaluation/summary`, `python -m app.tools.evaluate --benchmark` -> `docs/EVALUATION.md`.
 * **Deployment:** `DEPLOY.md` (Docker Compose + HTTPS, Render blueprint, PostgreSQL, env vars, CORS). **Limits and future work:** `docs/LIMITATIONS.md`.

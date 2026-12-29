@@ -192,6 +192,61 @@ def citations(content: dict, docs: list[SourceDocument], task: ResearchTask) -> 
                             "failed": [c for c in checks if not c["ok"]][:10]}}
 
 
+# ------------------------------------------------------------------------------------ live link check
+def _is_public_url(url: str) -> bool:
+    """Only open http(s) links that point at public hosts (never localhost / private networks)."""
+    import ipaddress
+    import socket
+    u = urlparse(url)
+    if u.scheme not in ("http", "https") or not u.hostname:
+        return False
+    try:
+        infos = socket.getaddrinfo(u.hostname, None)
+    except OSError:
+        return True            # cannot resolve here -> let the real request report it as unreachable
+    return all(ipaddress.ip_address(i[4][0]).is_global for i in infos)
+
+
+def verify_links(content: dict, fetch=None, limit: int = 15, timeout: float = 6.0) -> dict:
+    """Actually OPEN the source and article links of a report (HEAD, then GET if HEAD is refused) and report which work.
+    Network-dependent by nature, so it is on demand only (never part of the automatic score). 2xx/3xx = reachable;
+    401/403/429 = the site answered but blocks bots (counted as 'blocked', not as broken)."""
+    import httpx
+    fetch = fetch or httpx.request
+    rep = content.get("report", {})
+    urls: dict[str, str] = {}
+    for s in rep.get("sources", []):
+        if s.get("url") and not s.get("synthetic"):
+            urls.setdefault(s["url"], s["name"])
+    news = content.get("agents", {}).get("news", {})
+    for kind in ("articles", "announcements"):
+        for a in news.get(kind, []) or []:
+            if a.get("url") and not a.get("synthetic"):
+                urls.setdefault(a["url"], a["title"][:60])
+    items = list(urls.items())
+    rows = []
+    for url, label in items[:limit]:
+        row = {"label": label, "url": url, "status": None, "result": "unreachable", "detail": ""}
+        if not _is_public_url(url):
+            row.update(result="skipped", detail="not a public http(s) address")
+            rows.append(row)
+            continue
+        try:
+            r = fetch("HEAD", url, timeout=timeout, follow_redirects=True, headers={"User-Agent": "StockResearchLinkCheck/1.0"})
+            if r.status_code in (403, 405, 501):
+                r = fetch("GET", url, timeout=timeout, follow_redirects=True, headers={"User-Agent": "StockResearchLinkCheck/1.0"})
+            row["status"] = r.status_code
+            row["result"] = "ok" if r.status_code < 400 else "blocked" if r.status_code in (401, 403, 429) else "broken"
+        except Exception as e:  # noqa: BLE001 - any network failure is a result, not a crash
+            row["detail"] = type(e).__name__
+        rows.append(row)
+    checked = [r for r in rows if r["result"] != "skipped"]
+    ok = sum(1 for r in checked if r["result"] in ("ok", "blocked"))
+    return {"checked": len(checked), "ok": sum(r["result"] == "ok" for r in checked), "blocked": sum(r["result"] == "blocked" for r in checked),
+            "broken": sum(r["result"] in ("broken", "unreachable") for r in checked), "not_checked_limit": max(0, len(items) - limit),
+            "score": round(ok / len(checked), 4) if checked else None, "links": rows}
+
+
 # --------------------------------------------------------------------------------------- completeness
 def completeness(content: dict) -> dict:
     rep = content.get("report", {})

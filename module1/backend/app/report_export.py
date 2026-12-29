@@ -30,7 +30,71 @@ def filename(report: dict, ext: str) -> str:
 
 
 # ------------------------------------------------------------------------------------------------ Markdown
-def to_markdown(r: dict) -> str:
+_SPARK = "\u2581\u2582\u2583\u2584\u2585\u2586\u2587\u2588"
+
+
+def _sparkline(vals, width=48) -> str:
+    v = [x for x in (vals or []) if x is not None]
+    if len(v) < 2:
+        return ""
+    if len(v) > width:  # sample evenly
+        v = [v[int(i * (len(v) - 1) / (width - 1))] for i in range(width)]
+    lo, hi = min(v), max(v)
+    return "".join(_SPARK[0 if hi == lo else int((x - lo) / (hi - lo) * 7)] for x in v)
+
+
+def _md_charts(r: dict, name: str, images: bool) -> list[str]:
+    ch, cur = r.get("charts") or {}, r.get("currency", "")
+    out: list[str] = []
+    if name == "technical" and ch.get("price") and len(ch["price"].get("close") or []) > 1:
+        c = ch["price"]
+        out += ["", "**Charts (past prices only)**", ""]
+        if images:
+            out += ["![Price with SMA 20/50 and support/resistance](charts/price.svg)", "", "![RSI 14](charts/rsi.svg)", ""]
+        cl = [x for x in c["close"] if x is not None]
+        out += [f"`{_sparkline(c['close'])}`  Close, {c['dates'][0][:10]} to {c['dates'][-1][:10]}: low {min(cl):,.2f}, high {max(cl):,.2f}, last {cl[-1]:,.2f} {cur}", ""]
+        rsi = [x for x in (c.get("rsi14") or []) if x is not None]
+        if rsi:
+            out += [f"`{_sparkline(c['rsi14'])}`  RSI 14: last {rsi[-1]:.1f} (above 70 = overbought, below 30 = oversold)", ""]
+        if c.get("levels"):
+            out += ["Support / resistance: " + ", ".join(f"{lv['kind']} {lv['price']}" for lv in c["levels"]), ""]
+    if name == "fundamental" and ch.get("fundamental"):
+        h = ch["fundamental"]
+        ser, mult = h.get("series") or {}, h.get("unit_multiplier") or 1
+        rev, ni = ser.get("revenue"), ser.get("net_income") or []
+        if rev and any(v is not None for v in rev):
+            div, unit = _unit([v * mult for v in list(rev) + list(ni) if v is not None])
+            f = lambda v: "n/a" if v is None else f"{v * mult / div:,.1f}"
+            out += ["", "**Revenue and net income by year**", ""]
+            if images:
+                out += ["![Revenue and net income](charts/fundamental.svg)", ""]
+            out += [f"| Year | Revenue ({cur}, {unit}) | Net income ({cur}, {unit}) |", "|---|---|---|"]
+            out += [f"| {str(p)[:4]} | {f(rev[i])} | {f(ni[i]) if i < len(ni) else 'n/a'} |" for i, p in enumerate(h["periods"])]
+            out += [""]
+    return out
+
+
+def to_zip(r: dict) -> bytes:
+    """report.md (with image links) + charts/*.svg + the PDF - one self-contained bundle."""
+    import zipfile
+    from reportlab.graphics import renderSVG
+    ch, cur = r.get("charts") or {}, r.get("currency", "")
+    svgs: dict[str, object] = {}
+    if ch.get("price"):
+        svgs["price"] = _price_drawing(ch["price"], cur, 520, 220)
+        svgs["rsi"] = _rsi_drawing(ch["price"], 520, 110)
+    if ch.get("fundamental"):
+        svgs["fundamental"] = _fund_drawing(ch["fundamental"], cur, 520, 190)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for k, d in svgs.items():
+            if d is not None:
+                z.writestr(f"charts/{k}.svg", renderSVG.drawToString(d))
+        z.writestr("report.md", to_markdown(r, images=True))
+        z.writestr(filename(r, "pdf"), to_pdf(r))
+    return buf.getvalue()
+def to_markdown(r: dict, images: bool = False) -> str:
+    """images=True is used by the ZIP bundle: charts are linked as charts/*.svg. The plain .md carries text sparklines + data tables."""
     L: list[str] = [f"# {r['title']}", "", f"*Generated {_day(r['generated_at'])} - {r['market']} - currency {r['currency']} - summary written by: {r['generator']}*", "",
                     f"> {r['disclaimer']}", "", "## Executive summary", "", r["executive_summary"]["text"], ""]
     if r["executive_summary"].get("note"):
@@ -39,10 +103,11 @@ def to_markdown(r: dict) -> str:
     L += ["| Item | Value | Type |", "|---|---|---|"] + [f"| {_md_cell(a)} | {_md_cell(b)} | {c.upper()} |" for a, b, c in r["overview"]["facts"]]
     if r["overview"].get("note"):
         L += ["", f"*{r['overview']['note']}*"]
-    for i, sec in enumerate(r["sections"].values(), 1):
+    for i, (name, sec) in enumerate(r["sections"].items(), 1):
         L += ["", f"## {i}. {sec['title']}", "", f"**Status:** {sec['status']} (attempts: {sec['attempts']})", "", sec["summary"], ""]
         if sec["status"] != "Completed":
             L += [f"> Not available. {_sentence(sec.get('error'))}Nothing was estimated or invented in its place.", ""]
+        L += _md_charts(r, name, images)
         for f in sec["findings"]:
             L.append(f"- **[{TAG.get(f['kind'], f['kind'].upper())}]** {f['text']}")
         for t in sec["tables"]:

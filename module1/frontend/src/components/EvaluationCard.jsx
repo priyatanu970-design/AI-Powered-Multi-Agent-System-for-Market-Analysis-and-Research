@@ -10,6 +10,12 @@ export default function EvaluationCard({ taskId }) {
   const [ev, setEv] = useState(null);
   const [sum, setSum] = useState(null);
   const [err, setErr] = useState("");
+  const [links, setLinks] = useState(null);
+  const [checking, setChecking] = useState(false);
+  async function verify() {
+    setChecking(true);
+    try { setLinks(await api(`/research/${taskId}/verify-links`, { method: "POST" })); } catch (e) { setLinks({ error: e.message }); } finally { setChecking(false); }
+  }
   useEffect(() => {
     let live = true;
     Promise.all([api(`/research/${taskId}/evaluation`), api("/evaluation/summary")])
@@ -33,6 +39,17 @@ export default function EvaluationCard({ taskId }) {
         ["Estimated cost", perf.estimated_cost_usd == null ? "n/a" : `$${perf.estimated_cost_usd.toFixed(4)}`, `LLM calls: ${perf.llm?.calls ?? 0} (${perf.llm?.input_tokens ?? 0} in / ${perf.llm?.output_tokens ?? 0} out tokens); data sources are free`],
       ]} />
       {ca.checks.some((c) => !c.ok) && <DataTable title="Calculation checks that did not match" columns={["Check", "Reported", "Reference"]} rows={ca.checks.filter((c) => !c.ok).map((c) => [c.name, c.reported, c.reference])} />}
+      <div className="rounded-md border border-slate-200 p-3 text-sm">
+        <p className="mb-2">The scores above check the links' format and stored records. <b>Verify links now</b> really opens each source and article link (takes a few seconds).</p>
+        <button className="btn-ghost !py-1.5 text-xs" onClick={verify} disabled={checking}>{checking ? "Opening links…" : "Verify links now"}</button>
+        {links?.error && <p className="mt-2 text-red-600">{links.error}</p>}
+        {links && !links.error && (
+          <div className="mt-2">
+            <p>{links.checked} checked: {links.ok} working, {links.blocked} reachable but blocking bots, {links.broken} broken or unreachable{links.not_checked_limit ? ` (${links.not_checked_limit} more not checked)` : ""}.</p>
+            <DataTable title="Link results" columns={["Source", "Result", "HTTP", "Link"]} rows={links.links.map((l) => [l.label, l.result, l.status ?? l.detail ?? "", l.url])} />
+          </div>
+        )}
+      </div>
       {cit.correctness.failed.length > 0 && <DataTable title="Citation checks that failed" columns={["Check", "Detail"]} rows={cit.correctness.failed.map((c) => [c.name, c.detail])} />}
       {cit.coverage.uncited.length > 0 && <DataTable title="Statements without a source" columns={["Statement"]} rows={cit.coverage.uncited.map((u) => [u])} />}
       <DataTable title="Time per agent" columns={["Agent", "Seconds", "Attempts"]} rows={Object.entries(perf.agent_seconds || {}).map(([k, v]) => [k, v.toFixed(3), perf.attempts?.[k] ?? 1])} />

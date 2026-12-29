@@ -39,6 +39,8 @@ Possible, but cookies then become cross-site: you must set `COOKIE_SAMESITE=none
 GitHub only runs workflows from the **repository root**. Copy `deploy/ci.yml.template` to `<repo>/.github/workflows/ci.yml`. It runs the tests on SQLite and PostgreSQL, builds the frontend and builds the Docker image on every push.
 
 ## Post-deployment checklist
+**Automatic first:** `python -m app.tools.smoke_test https://YOUR-URL` (from `backend/`, any computer with internet). It prints PASS/FAIL for HTTPS, HSTS, security headers, cookie flags, CSRF, and the whole register -> login -> research -> download flow, and exits 1 on any failure. Then the manual items:
+
 - [ ] `/api/health` returns ok over HTTPS; the padlock is shown in the browser
 - [ ] Register, log in, log out; the cookie is `Secure` and `HttpOnly` (browser dev tools -> Application -> Cookies)
 - [ ] Start a research task for AAPL and TCS; the report opens; PDF and Markdown download

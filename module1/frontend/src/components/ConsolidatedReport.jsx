@@ -87,7 +87,8 @@ export default function ConsolidatedReport({ taskId, rep }) {
       <div className="flex flex-wrap items-center gap-2">
         <a className="btn-primary !py-1.5 text-xs" href={`/api/research/${taskId}/report.pdf`} download>⬇ Download PDF</a>
         <a className="btn-ghost !py-1.5 text-xs" href={`/api/research/${taskId}/report.md`} download>⬇ Markdown</a>
-        <span className="text-xs text-slate-500">Generated {when(rep.generated_at)} · summary by {rep.generator}</span>
+        <a className="btn-ghost !py-1.5 text-xs" href={`/api/research/${taskId}/report.zip`} download title="Markdown + chart images (SVG) + PDF">⬇ ZIP with charts</a>
+        <span className="text-xs text-slate-500">Generated {when(rep.generated_at)} · executive summary written by {rep.generator === "rule-based" ? "the rule-based engine (no AI model)" : `AI model (${rep.generator.replace("llm:", "")})`}</span>
       </div>
 
       <div className="rounded-md border-l-4 border-nse-orange bg-slate-50 p-4">

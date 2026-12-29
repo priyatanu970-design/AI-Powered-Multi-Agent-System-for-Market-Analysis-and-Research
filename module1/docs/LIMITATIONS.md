@@ -23,6 +23,8 @@
 - No email verification, password reset, MFA or admin role. Tables are created automatically and small column additions are handled by `ensure_columns`; use Alembic for larger schema changes.
 - Reports store at most the latest 300 daily bars, so recalculation checks for 5-year windows are partly skipped.
 - Evaluation proves arithmetic and traceability (a second implementation of the same formulas; citations point to stored retrievals). It cannot prove the publisher's article says what the headline implies, or that a formula suits every company.
+- The free-text request box is a keyword/rule parser, not a language model: it understands ticker or company name, market words and period words ("1 year", "6 months", "5y"), not arbitrary questions. The "executive summary written by" label tells whether the rule-based engine or an AI model wrote it; interpretations are always rule-based.
+- *Verify links* needs internet on the server and some sites answer 403/429 to bots (shown as "blocked", not broken). It is on demand and not part of the automatic score.
 - Not verified from the development sandbox (no internet / Docker daemon): live provider responses, the Docker image build, the cloud deployment and the GitHub Actions run. Run `python -m app.tools.check_live` and follow `DEPLOY.md` on your side.
 
 ## Future enhancements
