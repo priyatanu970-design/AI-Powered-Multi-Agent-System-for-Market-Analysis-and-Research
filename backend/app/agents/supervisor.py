@@ -62,6 +62,9 @@ Runner = Callable[[dict, dict], dict]   # runner(request, prior_results) -> dict
 # --------------------------------------------------------------------------
 # Adapters: connect your EXISTING agents here (adjust names / arguments)
 # --------------------------------------------------------------------------
+_TECH_PERIOD = {"1mo": "6mo", "3mo": "6mo"}
+
+
 def _run_fundamental(request: dict, prior: dict) -> dict:
     from app.agents import fundamental
     return fundamental.analyze(
@@ -71,7 +74,8 @@ def _run_fundamental(request: dict, prior: dict) -> dict:
 
 def _run_technical(request: dict, prior: dict) -> dict:
     from app.agents import technical
-    return technical.analyze(request["ticker"], request["market"], request["period"])
+    period = _TECH_PERIOD.get(request["period"], request["period"])
+    return technical.analyze(request["ticker"], request["market"], period)
 
 
 def _run_news(request: dict, prior: dict) -> dict:

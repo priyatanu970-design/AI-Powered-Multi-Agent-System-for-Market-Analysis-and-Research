@@ -1,4 +1,4 @@
-import Icon from "./Icon";
+﻿import Icon from "./Icon";
 
 const ITEMS = [
   { id: "dashboard", label: "Dashboard", icon: "grid" },
@@ -39,7 +39,7 @@ export default function Sidebar({ user, counts, online, current, onGo, onLogout 
           <span className={`dot ${online ? "dot-up" : "dot-down"}`} />
           <strong>{online ? "API connected" : "API offline"}</strong>
         </div>
-        <p>Market data pipeline is live. Fundamental analysis agent is ready.</p>
+        <p>Market data pipeline is live. All four agents and the supervisor are ready.</p>
       </div>
 
       <div className="user-chip">
@@ -55,3 +55,4 @@ export default function Sidebar({ user, counts, online, current, onGo, onLogout 
     </aside>
   );
 }
+
