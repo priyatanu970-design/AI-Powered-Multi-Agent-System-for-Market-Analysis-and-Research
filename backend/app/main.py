@@ -16,10 +16,11 @@ app = FastAPI(
     description="Multi-Agent Stock Research Analyst API (FastAPI + PostgreSQL + LangGraph + Yahoo Finance)"
 )
 
-# Configure CORS Middleware for React frontend communication
+# Configure CORS Middleware for React frontend communication (local + Vercel + Railway)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
+    allow_origin_regex=r"https://.*\.(vercel\.app|up\.railway\.app)$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
