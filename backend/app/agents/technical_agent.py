@@ -5,7 +5,7 @@ import yfinance as yf
 import pandas as pd
 import numpy as np
 from app.agents.base_agent import BaseAgent
-from app.services.market_data import resolve_symbol, validate_and_clean_ohlcv
+from app.services.market_data import resolve_symbol, validate_and_clean_ohlcv, fetch_yahoo_chart_bundle
 
 logger = logging.getLogger(__name__)
 
@@ -49,8 +49,7 @@ class TechnicalAnalysisAgent(BaseAgent):
         fetch_period = "5y" if yf_period == "5y" else "2y"
 
         try:
-            yf_ticker = yf.Ticker(resolved)
-            hist_raw = yf_ticker.history(period=fetch_period)
+            hist_raw, _ = fetch_yahoo_chart_bundle(resolved, period=fetch_period)
             hist, _ = validate_and_clean_ohlcv(hist_raw)
 
             if hist.empty or len(hist) < 15:

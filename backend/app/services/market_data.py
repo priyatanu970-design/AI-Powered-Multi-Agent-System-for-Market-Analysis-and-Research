@@ -9,10 +9,92 @@ import numpy as np
 
 logger = logging.getLogger(__name__)
 
-# Simple in-memory cache with TTL (60 seconds) to prevent Yahoo Finance rate limits
+# Simple in-memory cache with TTL to prevent Yahoo Finance rate limits
 _QUOTE_CACHE: Dict[str, Dict[str, Any]] = {}
+_CHART_CACHE: Dict[str, Dict[str, Any]] = {}
 _TICKER_TAPE_CACHE: Dict[str, Any] = {"data": None, "cached_at": 0}
-CACHE_TTL_SECONDS = 60
+CACHE_TTL_SECONDS = 120
+
+YAHOO_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Accept": "application/json,text/plain,*/*",
+}
+
+
+def fetch_yahoo_chart_bundle(symbol: str, period: str = "1y") -> Tuple[pd.DataFrame, Dict[str, Any]]:
+    """
+    Fetches live OHLCV DataFrame + quote metadata from Yahoo Finance v8 Chart API
+    (query1/query2) with 120s in-memory TTL cache, falling back to yfinance.history.
+    """
+    cache_key = f"{symbol.upper()}::{period}"
+    now = time.time()
+    if cache_key in _CHART_CACHE:
+        entry = _CHART_CACHE[cache_key]
+        if now - entry["cached_at"] < CACHE_TTL_SECONDS:
+            return entry["df"].copy(), dict(entry["meta"])
+
+    range_map = {
+        "1d": "1d", "5d": "5d", "1mo": "1mo", "3mo": "3mo",
+        "6mo": "6mo", "1y": "1y", "2y": "2y", "5y": "5y", "max": "max",
+    }
+    yf_range = range_map.get(period, "1y")
+    df_out = pd.DataFrame()
+    meta_out: Dict[str, Any] = {}
+
+    for host in ("query1.finance.yahoo.com", "query2.finance.yahoo.com"):
+        try:
+            resp = requests.get(
+                f"https://{host}/v8/finance/chart/{symbol}",
+                params={"range": yf_range, "interval": "1d", "includePrePost": "false"},
+                headers=YAHOO_HEADERS,
+                timeout=8,
+            )
+            if resp.status_code != 200:
+                continue
+            payload = resp.json()
+            result_list = (payload.get("chart") or {}).get("result") or []
+            if not result_list:
+                continue
+            res0 = result_list[0]
+            meta_out = res0.get("meta") or {}
+            timestamps = res0.get("timestamp") or []
+            indicators = ((res0.get("indicators") or {}).get("quote") or [{}])[0]
+            opens = indicators.get("open") or []
+            highs = indicators.get("high") or []
+            lows = indicators.get("low") or []
+            closes = indicators.get("close") or []
+            vols = indicators.get("volume") or []
+
+            if timestamps and closes:
+                idx = pd.to_datetime(timestamps, unit="s", utc=True)
+                df_out = pd.DataFrame(
+                    {
+                        "Open": opens,
+                        "High": highs,
+                        "Low": lows,
+                        "Close": closes,
+                        "Volume": [v if v is not None else 0 for v in vols],
+                    },
+                    index=idx,
+                ).dropna(subset=["Open", "High", "Low", "Close"])
+                if not df_out.empty:
+                    break
+        except Exception as exc:
+            logger.warning(f"Yahoo v8 chart fetch failed on {host} for {symbol}: {exc}")
+
+    # Fallback to yfinance if v8 HTTP returned empty
+    if df_out.empty:
+        try:
+            hist = yf.Ticker(symbol).history(period=yf_range)
+            if hist is not None and not hist.empty:
+                df_out = hist
+        except Exception as exc:
+            logger.warning(f"yfinance fallback history failed for {symbol}: {exc}")
+
+    if not df_out.empty:
+        _CHART_CACHE[cache_key] = {"df": df_out.copy(), "meta": dict(meta_out), "cached_at": now}
+
+    return df_out, meta_out
 
 
 def _infer_market_from_symbol_and_exchange(symbol: str, exchange: str = "") -> str:
@@ -192,36 +274,49 @@ def get_realtime_quote(ticker: str, market: str = "NSE") -> Dict[str, Any]:
             return cached_entry["data"]
 
     try:
-        yf_ticker = yf.Ticker(resolved)
-        fast_info = yf_ticker.fast_info
-        
-        last_price = float(fast_info.last_price or 0.0)
-        previous_close = float(fast_info.previous_close or last_price or 1.0)
-        
-        change = round(last_price - previous_close, 2)
-        change_percent = round((change / previous_close) * 100, 2) if previous_close else 0.0
-        
-        year_high = float(fast_info.year_high or (last_price * 1.15))
-        year_low = float(fast_info.year_low or (last_price * 0.85))
-        market_cap = float(fast_info.market_cap or 0.0)
-        currency = fast_info.currency or ("INR" if "NSE" in market.upper() or "BSE" in market.upper() else "USD")
+        # Primary: fast Yahoo v8 Chart bundle (cached & resilient against cloud 429)
+        chart_df, chart_meta = fetch_yahoo_chart_bundle(resolved, period="5d")
+        last_price = float(chart_meta.get("regularMarketPrice") or 0.0)
+        previous_close = float(chart_meta.get("chartPreviousClose") or chart_meta.get("previousClose") or 0.0)
+        if last_price <= 0.0 and not chart_df.empty:
+            last_price = float(chart_df["Close"].iloc[-1])
+        if previous_close <= 0.0 and len(chart_df) >= 2:
+            previous_close = float(chart_df["Close"].iloc[-2])
+        if previous_close <= 0.0:
+            previous_close = last_price or 1.0
+
+        year_high = float(chart_meta.get("fiftyTwoWeekHigh") or (last_price * 1.15))
+        year_low = float(chart_meta.get("fiftyTwoWeekLow") or (last_price * 0.85))
+        day_high = float(chart_meta.get("regularMarketDayHigh") or (chart_df["High"].iloc[-1] if not chart_df.empty else last_price))
+        day_low = float(chart_meta.get("regularMarketDayLow") or (chart_df["Low"].iloc[-1] if not chart_df.empty else last_price))
+        volume = int(chart_meta.get("regularMarketVolume") or (chart_df["Volume"].iloc[-1] if not chart_df.empty else 0) or 0)
+        currency = chart_meta.get("currency") or ("INR" if "NSE" in market.upper() or "BSE" in market.upper() else "USD")
+        name = chart_meta.get("shortName") or chart_meta.get("longName") or ticker.upper()
+        market_cap = 0.0
 
         info = {}
         try:
+            yf_ticker = yf.Ticker(resolved)
+            fast_info = yf_ticker.fast_info
+            if last_price <= 0.0 and getattr(fast_info, "last_price", None):
+                last_price = float(fast_info.last_price)
+            if getattr(fast_info, "market_cap", None):
+                market_cap = float(fast_info.market_cap)
             info = yf_ticker.info or {}
+            if info:
+                name = info.get("shortName") or info.get("longName") or name
+                market_cap = float(info.get("marketCap") or market_cap or 0.0)
         except Exception:
             info = {}
 
-        name = info.get("shortName") or info.get("longName") or ticker.upper()
+        change = round(last_price - previous_close, 2)
+        change_percent = round((change / previous_close) * 100, 2) if previous_close else 0.0
         website = info.get("website") or f"https://finance.yahoo.com/quote/{resolved}"
         description = info.get("longBusinessSummary") or f"{name} is an active enterprise publicly traded on {market.upper()}."
         pe_ratio = info.get("trailingPE") or info.get("forwardPE")
         pb_ratio = info.get("priceToBook")
         roe = info.get("returnOnEquity")
         debt_to_equity = info.get("debtToEquity")
-        volume = info.get("regularMarketVolume") or fast_info.last_volume or 0
-        day_high = info.get("dayHigh") or fast_info.day_high or last_price
-        day_low = info.get("dayLow") or fast_info.day_low or last_price
         sector = info.get("sector") or "Diversified"
         industry = info.get("industry") or "Equities"
 

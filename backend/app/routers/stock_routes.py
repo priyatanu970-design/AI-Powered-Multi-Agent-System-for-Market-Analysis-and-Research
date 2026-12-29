@@ -11,7 +11,7 @@ from app.schemas import (
     ExecutiveOfficer
 )
 from app.utils.time_series_analysis import compute_time_series_analysis
-from app.services.market_data import resolve_symbol, validate_and_clean_ohlcv, search_stocks_live
+from app.services.market_data import resolve_symbol, validate_and_clean_ohlcv, search_stocks_live, fetch_yahoo_chart_bundle
 
 router = APIRouter(prefix="/stocks", tags=["Stock Data & Analytics Hub (Module 2)"])
 
@@ -99,14 +99,12 @@ def get_stock_historical_and_tsa(
     resolved = _resolve_ticker_dynamically(raw_sym, market)
 
     try:
-        t_obj = yf.Ticker(resolved)
-        hist_raw = t_obj.history(period=yf_period)
+        hist_raw, chart_meta = fetch_yahoo_chart_bundle(resolved, period=yf_period)
 
         # Fallback if .NS failed
         if (hist_raw is None or hist_raw.empty) and resolved.endswith(".NS") and not market:
             resolved = raw_sym
-            t_obj = yf.Ticker(resolved)
-            hist_raw = t_obj.history(period=yf_period)
+            hist_raw, chart_meta = fetch_yahoo_chart_bundle(resolved, period=yf_period)
 
         if hist_raw is None or hist_raw.empty:
             raise HTTPException(
@@ -116,12 +114,13 @@ def get_stock_historical_and_tsa(
 
         info = {}
         try:
+            t_obj = yf.Ticker(resolved)
             info = t_obj.info or {}
         except Exception:
             pass
 
-        name = info.get("shortName") or info.get("longName") or raw_sym
-        exchange_raw = info.get("exchange", "")
+        name = info.get("shortName") or info.get("longName") or chart_meta.get("shortName") or chart_meta.get("longName") or raw_sym
+        exchange_raw = info.get("exchange") or chart_meta.get("exchangeName") or ""
         resolved_market, exchange, currency, curr_sym, is_us = resolve_market_and_currency(resolved, exchange_raw)
 
         # Validate missing values, duplicate dates, and inconsistent data
