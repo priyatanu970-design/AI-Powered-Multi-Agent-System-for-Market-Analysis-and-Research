@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import api, { errorMessage } from "../api";
+
+const ResearchReport = lazy(() => import("./ResearchReport"));
 
 const STATUS_STYLES = {
   Pending: "bg-yellow-100 text-yellow-800",
@@ -42,6 +44,8 @@ export default function ResearchHistory({ refreshKey }) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [refresh, setRefresh] = useState(0);
+  const [preview, setPreview] = useState(null);
+  const [opening, setOpening] = useState(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -77,18 +81,27 @@ export default function ResearchHistory({ refreshKey }) {
     }
   };
 
-  const download = async (task) => {
+  const openReport = async (task, previewOnly) => {
+    setOpening(task.task_id);
+    setError("");
     try {
-      const { data } = await api.get(`/research/${task.task_id}/report`, { responseType: "blob" });
-      const url = URL.createObjectURL(data);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `research-${task.ticker}-${task.task_id}.md`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const { data } = await api.get(`/research/${task.task_id}/report`, { responseType: "text" });
+      if (previewOnly) setPreview({ task, content: data });
+      else download(task, data);
     } catch (err) {
       setError(errorMessage(err));
+    } finally {
+      setOpening(null);
     }
+  };
+
+  const download = (task, content) => {
+    const url = URL.createObjectURL(new Blob([content], { type: "text/markdown;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `research-${task.ticker}-${task.task_id}.md`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   return (
     <div className="rounded-xl bg-white p-6 shadow">
@@ -139,7 +152,12 @@ export default function ResearchHistory({ refreshKey }) {
                   </td>
                   <td className="py-2">
                     {t.report_ready ? (
-                      <button className="text-blue-600 hover:underline" onClick={() => download(t)}>Download report</button>
+                      <div className="flex flex-col items-start gap-2">
+                        <button className="whitespace-nowrap rounded-lg bg-blue-600 px-3 py-1.5 text-white" disabled={opening != null} onClick={() => openReport(t, true)}>
+                          {opening === t.task_id ? "Loading…" : "View report"}
+                        </button>
+                        <button className="text-sm text-blue-700 hover:underline" disabled={opening != null} onClick={() => openReport(t, false)}>Download Markdown</button>
+                      </div>
                     ) : t.status === "Interrupted" ? (
                       <button className="text-blue-600 hover:underline" onClick={() => resume(t)}>Resume research</button>
                     ) : (
@@ -151,6 +169,11 @@ export default function ResearchHistory({ refreshKey }) {
             </tbody>
           </table>
         </div>
+      )}
+      {preview && (
+        <Suspense fallback={<p role="status">Preparing report…</p>}>
+          <ResearchReport report={preview} onClose={() => setPreview(null)} onDownload={() => download(preview.task, preview.content)} />
+        </Suspense>
       )}
     </div>
   );

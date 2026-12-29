@@ -17,6 +17,13 @@ ECONOMIC_TIMES = "Economic Times Markets RSS"
 NSE = "NSE corporate announcements"
 APPLE = "Apple Newsroom"
 OFFICIAL = {NSE, APPLE}
+FEED_URLS = {
+    YAHOO: "https://feeds.finance.yahoo.com/rss/2.0/headline",
+    BING: "https://www.bing.com/news/search",
+    ECONOMIC_TIMES: "https://economictimes.indiatimes.com/markets/stocks/rssfeeds/2146842.cms",
+    NSE: "https://nsearchives.nseindia.com/content/RSS/Online_announcements.xml",
+    APPLE: "https://www.apple.com/newsroom/rss-feed.rss",
+}
 SOURCE_ERRORS = (requests.RequestException, ParseError, DefusedXmlException, ValueError)
 NEWS_WINDOW = timedelta(days=30)
 
@@ -62,20 +69,13 @@ def feed(url, params, cache_bucket):
 def get_items(stock, source):
     ticker = stock["ticker"]
     company = re.sub(r"\s+(?:incorporated|limited|ltd|inc|corporation|corp)\.?$", "", stock["name"], flags=re.I)
+    url = FEED_URLS[source]
     params = ()
     if source == YAHOO:
-        url = "https://feeds.finance.yahoo.com/rss/2.0/headline"
         params = (("s", ticker), ("region", "US"), ("lang", "en-US"))
     elif source == BING:
-        url = "https://www.bing.com/news/search"
         query = f'"{company}" stock'
         params = (("q", query), ("format", "rss"), ("mkt", "en-IN" if ticker.endswith(".NS") else "en-US"))
-    elif source == ECONOMIC_TIMES:
-        url = "https://economictimes.indiatimes.com/markets/stocks/rssfeeds/2146842.cms"
-    elif source == NSE:
-        url = "https://nsearchives.nseindia.com/content/RSS/Online_announcements.xml"
-    else:
-        url = "https://www.apple.com/newsroom/rss-feed.rss"
 
     symbol = ticker.split(".")[0]
     names = [company, symbol]

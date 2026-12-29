@@ -182,6 +182,7 @@ def risk_analysis(ticker: str, db: Session = Depends(get_db), current_user: User
     return {
         "ticker": ticker, "market_risk": prices, "financial_risk": financial,
         "sector": sector, "industry": profile.get("industry"), "sector_exposure": SECTOR_EXPOSURES.get(sector_key),
+        "company_profile": profile,
         "reliability": {
             "status": status, "price_status": price_status, "financial_status": financial_status,
             "news_status": news_status, "financial_quality": quality,

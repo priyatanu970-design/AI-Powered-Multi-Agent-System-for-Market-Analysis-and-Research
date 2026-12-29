@@ -17,10 +17,13 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 from auth import get_current_user
 from database import Base, SessionLocal, engine, get_db
 from fundamental import fundamental_analysis
-from historical_analysis import consecutive_years
+from market_data import get_company_profile
+from provenance import now_utc
+from research_report import VERSION, build_report
+from report_config import ResearchReportConfig, normalize_sections
 from models import ResearchTask, User
 from news_agent.router import news_analysis
-from risk_analysis import risk_analysis
+from risk_analysis import executor as risk_workers, risk_analysis
 from technical import technical_analysis
 
 router = APIRouter(tags=["research supervisor"])
@@ -157,33 +160,6 @@ def next_step(state):
                  and state["steps"][name]["status"] not in TERMINAL), "report")
 
 
-def summarize_output(name, result):
-    if name == "fundamental":
-        return [f"- Financial health classification: {result.get('classification') or 'Unavailable'}",
-                f"- Statement data quality: {result['data_quality'].get('status', 'Unavailable')}"]
-    if name == "technical":
-        trend = result["conditions"].get("Overall_Trend", "Unavailable")
-        return [f"- Trading trend through {result.get('as_of', 'date unavailable')}: {trend}"]
-    if name == "news":
-        rows = [
-            f"- {len(result['articles'])} media reports and {len(result['official_announcements'])} official announcements.",
-            f"- Overall media sentiment: {result.get('overall_sentiment') or 'Unavailable'}",
-        ]
-        for article in result["articles"] + result["official_announcements"]:
-            rows.extend(["", f"- **{article['title']}** ({article.get('source')}, {article.get('published_at') or 'date unavailable'})",
-                         f"  {article.get('summary') or ''}", f"  Source: {article['url']}"])
-        return rows
-    market = result.get("market_risk") or {}
-    rows = [f"- Evidence coverage: {result['reliability']['status']}"]
-    for key, label in (("annualized_volatility_pct", "Annualized volatility"), ("max_drawdown_pct", "Maximum drawdown")):
-        if market.get(key) is not None:
-            rows.append(f"- {label}: {market[key]}%")
-    rows.extend(f"- {item['name']}: {item['explanation']}" for item in result["financial_risk"].get("checks", [])
-                if item["status"] == "flagged")
-    rows.extend(f"- {item['kind']} · {item['source']}: {item['message']}" for item in result["evidence"].get("issues", []))
-    return rows
-
-
 def step_highlight(name, step):
     result = step.get("result")
     if not result:
@@ -197,58 +173,24 @@ def step_highlight(name, step):
     return f"Evidence coverage · {result['reliability']['status']}"
 
 
-def review_outputs(steps):
-    fundamental = steps.get("fundamental", {}).get("result") or {}
-    technical = steps.get("technical", {}).get("result") or {}
-    news = steps.get("news", {}).get("result") or {}
-    risk = (steps.get("risk", {}).get("result") or {}).get("evidence", {})
-    divergences = [" | ".join(f"{agent}: {finding}" for agent, finding in zip(row["agents"], row["findings"]))
-                   for row in risk.get("comparisons", []) if row["status"] == "divergent"]
-    classification = fundamental.get("classification")
-    trend = technical.get("conditions", {}).get("Overall_Trend")
-    if (classification, trend) in {("Weak", "Upward Trend"), ("Strong", "Downward Trend")}:
-        divergences.append(f"Fundamental rating: {classification} | Technical trend: {trend}")
-    sentiment = news.get("overall_sentiment") if len(news.get("articles", [])) >= 3 else None
-    if (trend, sentiment) in {("Upward Trend", "negative"), ("Downward Trend", "positive")}:
-        divergences.append(f"Technical trend: {trend} | Retrieved media sentiment: {sentiment}")
-    annual = fundamental.get("historical", {}).get("records", [])
-    if trend == "Upward Trend" and len(annual) >= 2:
-        previous, current = annual[-2:]
-        old_margin, new_margin = previous.get("net_margin"), current.get("net_margin")
-        if old_margin is not None and new_margin is not None and new_margin < old_margin and consecutive_years(previous["period"], current["period"]):
-            divergences.append(f"Technical trend: {trend} | Annual net margin fell from {old_margin}% ({previous['period']}) to {new_margin}% ({current['period']}).")
-    return divergences, bool(risk or (trend and (classification or sentiment)))
-
-
-def build_report(task, run):
-    lines = [f"# Research report for {task.company_name} ({task.ticker})", "",
-             f"Request: {run.request or 'Full stock research'}", "",
-             "Each agent uses its own reporting or trading window. Dates and coverage appear in the saved outputs.", ""]
-    divergences, reviewed = review_outputs(run.steps)
-    lines.append("## Cross-agent review")
-    for finding in divergences:
-        lines.append("- " + finding)
-    if not divergences:
-        lines.append("No disagreement was flagged in the available cross-agent review." if reviewed else "Cross-agent review was unavailable.")
-    lines.append("The checks flag opposing signals across different measures and time horizons.")
-    for name, step in run.steps.items():
-        lines.extend(["", f"## {name.title()}", f"Status: {step['status']} · Attempts: {step['attempts']}"])
-        if step.get("message"):
-            lines.append(step["message"])
-        if step.get("result") is not None:
-            lines.extend(summarize_output(name, step["result"]))
-    lines.extend(["", "## Validated agent outputs", ""])
-    for name, step in run.steps.items():
-        if step.get("result") is not None:
-            lines.extend([f"### {name.title()}", "", "````json", json.dumps(step["result"], ensure_ascii=False, indent=2), "````", ""])
-    return "\n".join(lines) + "\n"
-
-
 def finish_report(state):
+    # A full run already captured the company profile as part of the risk step.
+    profile = None
+    if "risk" not in state["steps"]:
+        with SessionLocal() as db:
+            ticker = db.get(ResearchTask, state["task_id"]).ticker
+        pending = risk_workers.submit(get_company_profile, ticker)
+        try:
+            profile = {**pending.result(timeout=8), "retrieved_at": now_utc()}
+        except Exception:
+            pending.cancel()
+            logger.warning("Company overview unavailable for task %s", state["task_id"])
     with SessionLocal.begin() as db:
         task = db.get(ResearchTask, state["task_id"])
         run = db.get(ResearchRun, task.task_id)
-        run.report = build_report(task, run)
+        config = db.get(ResearchReportConfig, task.task_id)
+        sections = normalize_sections(config.sections if config else None)
+        run.report = build_report(task, run, generated_at=now_utc(), profile=profile, sections=sections)
         task.status = "Completed" if all(step["status"] == "completed" for step in run.steps.values()) else "Completed with gaps"
     return {}
 
@@ -323,7 +265,13 @@ def resume_run(task_id: int, db: Session = Depends(get_db), user: User = Depends
 
 @router.get("/research/{task_id}/report")
 def download_report(task_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    _, run = owned_run(task_id, db, user)
+    task, run = owned_run(task_id, db, user)
     if run.report is None:
         raise HTTPException(409, "The report is still being prepared")
-    return PlainTextResponse(run.report, headers={"Content-Disposition": f'attachment; filename="research-{task_id}.md"'})
+    # Legacy snapshots have saved outputs but no structured Markdown sections.
+    content = run.report
+    if not content.startswith("# ") or VERSION not in content.splitlines()[:4]:
+        if run.steps:
+            config = db.get(ResearchReportConfig, task_id)
+            content = build_report(task, run, sections=normalize_sections(config.sections if config else None))
+    return PlainTextResponse(content, media_type="text/markdown", headers={"Content-Disposition": f'attachment; filename="research-{task_id}.md"'})

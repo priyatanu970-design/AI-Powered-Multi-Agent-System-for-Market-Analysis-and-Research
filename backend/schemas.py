@@ -68,6 +68,7 @@ class StockOut(BaseModel):
 class ResearchStart(BaseModel):
     ticker: str = Field(min_length=1, max_length=30)
     request: str = Field(default="", max_length=500)
+    report_sections: dict[str, bool] = Field(default_factory=dict)
 
 
 class ResearchStepOut(BaseModel):
@@ -90,6 +91,7 @@ class ResearchTaskOut(BaseModel):
     progress: int = 0
     steps: list[ResearchStepOut] = Field(default_factory=list)
     report_ready: bool = False
+    report_sections: dict[str, bool] = Field(default_factory=dict)
 
     model_config = {"from_attributes": True}
 

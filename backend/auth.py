@@ -28,6 +28,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 COOKIE_NAME = "access_token"
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true").lower() == "true"
+COOKIE_SAMESITE = os.getenv("COOKIE_SAMESITE", "lax").lower()
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID")
 
 
@@ -37,7 +38,7 @@ def set_auth_cookie(response: Response, user_id: int):
         value=create_access_token(user_id),
         httponly=True,
         secure=COOKIE_SECURE,
-        samesite="lax",
+        samesite=COOKIE_SAMESITE,
         max_age=60 * 60,
         path="/",
     )
@@ -102,7 +103,7 @@ def login(data: LoginRequest, response: Response, db: Session = Depends(get_db))
         value=token,
         httponly=True,          # JavaScript cannot read it
         secure=COOKIE_SECURE,   # HTTPS only in production
-        samesite="lax",         # basic CSRF protection
+        samesite=COOKIE_SAMESITE,
         max_age=60 * 60,        # matches the 60-minute token expiry
         path="/",
     )

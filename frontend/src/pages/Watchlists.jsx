@@ -4,6 +4,20 @@ import Header from "../components/Header";
 import PriceChart from "../components/PriceChart";
 import CompanyDetails from "../components/CompanyDetails";
 
+const REPORT_SECTIONS = [
+  ["company_overview", "Company overview"],
+  ["fundamental", "Fundamental analysis"],
+  ["technical", "Technical analysis"],
+  ["news", "News and sentiment summary"],
+  ["risk", "Risk assessment"],
+  ["conflicts", "Conflicting findings"],
+  ["sources", "Supporting source links and timestamps", true],
+  ["limitations", "Data limitations and uncertainty", true],
+  ["download", "Downloadable PDF or Markdown reports", true],
+];
+
+const defaultReportSections = Object.fromEntries(REPORT_SECTIONS.map(([key]) => [key, true]));
+
 export default function Watchlists() {
   const [watchlists, setWatchlists] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -12,6 +26,7 @@ export default function Watchlists() {
   const [detailsTicker, setDetailsTicker] = useState(null);
   const [researchTicker, setResearchTicker] = useState(null);
   const [researchRequest, setResearchRequest] = useState("");
+  const [reportSections, setReportSections] = useState(defaultReportSections);
   const [startingResearch, setStartingResearch] = useState(false);
   const [message, setMessage] = useState({ type: "", text: "" });
 
@@ -81,9 +96,10 @@ export default function Watchlists() {
   const research = async (ticker) => {
     setStartingResearch(true);
     try {
-      await api.post("/research", { ticker, request: researchRequest });
+      await api.post("/research", { ticker, request: researchRequest, report_sections: reportSections });
       setResearchTicker(null);
       setResearchRequest("");
+      setReportSections(defaultReportSections);
       notify("success", `Research started for ${ticker}. Open the Dashboard to see it in Research History.`);
     } catch (err) {
       notify("error", errorMessage(err));
@@ -106,6 +122,23 @@ export default function Watchlists() {
             <textarea id="research-request" className="w-full rounded-lg border p-2 text-sm" maxLength={500}
               value={researchRequest} onChange={(event) => setResearchRequest(event.target.value)}
               placeholder="For example, compare price trends and earnings. Leave blank for full research." />
+            <div className="rounded-lg border border-blue-200 bg-blue-50 p-3" role="group" aria-labelledby="report-checklist-title">
+              <p id="report-checklist-title" className="font-semibold text-blue-950">Report contents</p>
+              <p className="mb-2 text-xs text-blue-800">Choose what the generated report should include. Required items stay enabled.</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {REPORT_SECTIONS.map(([key, label, required]) => (
+                  <label key={key} className={`flex items-center gap-2 text-sm ${required ? "text-gray-500" : "text-gray-800"}`}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(reportSections[key])}
+                      disabled={required}
+                      onChange={(event) => setReportSections((current) => ({ ...current, [key]: event.target.checked }))}
+                    />
+                    <span>{label}{required ? " (required)" : ""}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
             <div className="flex gap-2">
               <button type="submit" disabled={startingResearch} className="rounded-lg bg-blue-600 px-3 py-1 text-white">Start research</button>
               <button type="button" disabled={startingResearch} onClick={() => setResearchTicker(null)} className="rounded-lg border px-3 py-1">Cancel</button>
@@ -203,7 +236,7 @@ export default function Watchlists() {
                             <button onClick={() => setChartTicker(s.ticker)} className={`${btn} border-gray-300 hover:bg-gray-50`}>
                               Chart
                             </button>
-                            <button onClick={() => { setResearchRequest(""); setResearchTicker(s.ticker); window.scrollTo({ top: 0, behavior: "smooth" }); }} className={`${btn} border-blue-600 bg-blue-600 text-white hover:bg-blue-700`}>
+                            <button onClick={() => { setResearchRequest(""); setReportSections(defaultReportSections); setResearchTicker(s.ticker); window.scrollTo({ top: 0, behavior: "smooth" }); }} className={`${btn} border-blue-600 bg-blue-600 text-white hover:bg-blue-700`}>
                               Research
                             </button>
                             {watchlists.length > 1 && (

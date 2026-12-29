@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import os
 
 from fastapi import FastAPI, Depends
 from starlette.concurrency import run_in_threadpool
@@ -8,6 +9,7 @@ from sqlalchemy.orm import Session
 from technical import router as technical_router
 from database import Base, engine, get_db
 import models  # needed so the User table is registered before create_all
+import report_config  # registers report checklist storage before create_all
 from news_agent.router import router as news_router
 from risk_analysis import router as risk_router
 from supervisor import resume_pending_runs, router as supervisor_router
@@ -39,7 +41,7 @@ app.include_router(risk_router)
 app.include_router(supervisor_router)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=[origin.strip() for origin in os.getenv("FRONTEND_ORIGINS", "http://localhost:5173").split(",") if origin.strip()],
     allow_credentials=True,   # required later for the HTTP-only cookie
     allow_methods=["*"],
     allow_headers=["*"],

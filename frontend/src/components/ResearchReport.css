@@ -1,0 +1,59 @@
+.research-document {
+  color: #26364c;
+  line-height: 1.65;
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+
+.research-document h1 {
+  font-size: 1.85rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #10294a;
+}
+
+.research-document h2 {
+  scroll-margin-top: 8rem;
+  border-top: 1px solid #cbd5e1;
+  padding-top: 1rem;
+  margin-top: 2rem;
+  font-size: 1.25rem;
+  font-weight: 650;
+  color: #10294a;
+}
+
+.research-document h3 {
+  margin-top: 1.4rem;
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+
+.research-document :is(p, ul, table) { margin-block: 0.8rem; }
+.research-document ul { list-style: disc; padding-left: 1.3rem; }
+.research-document li { margin-block: 0.35rem; }
+.research-document li ul { margin-block: 0.35rem 1.2rem; color: #475569; }
+.research-document a { color: #1d4ed8; text-decoration: underline; text-underline-offset: 2px; }
+.research-document table { width: 100%; font-size: 0.85rem; }
+.research-document th { text-align: left; background: #eff6ff; color: #183e73; }
+.research-document :is(th, td) { padding: 0.5rem; border-bottom: 1px solid #e2e8f0; }
+.research-document tr { font-variant-numeric: tabular-nums; }
+
+@media print {
+  body:has(.research-preview) { overflow: visible !important; }
+  body:has(.research-preview) > #root, .research-preview > header, .research-preview nav { display: none; }
+  .research-preview, .research-preview > div, .research-document {
+    display: block;
+    position: static;
+    overflow: visible;
+    width: auto;
+    max-width: none;
+    background: white;
+    box-shadow: none;
+    padding: 0;
+    margin: 0;
+  }
+  .research-document { font-size: 10pt; }
+  .research-document table { font-size: 9pt; }
+  .research-document :is(h1, h2, h3) { break-after: avoid; }
+  .research-document :is(tr, li) { break-inside: avoid; }
+}
